@@ -1,0 +1,8 @@
+name: Elasticsearch for SearchApi
+type: module
+description: This module provider Elasticsearch for SearchApi
+package: Search
+core: 8.x
+
+dependencies:
+  - search_api:search_api (>=8.x-1.15)
