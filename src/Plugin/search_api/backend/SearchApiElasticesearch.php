@@ -4,15 +4,20 @@ namespace Drupal\search_api_es\Plugin\search_api\backend;
 
 use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Annotation\Translation;
+use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\PluginFormInterface;
 use Drupal\search_api\Annotation\SearchApiBackend;
 use Drupal\search_api\Backend\BackendPluginBase;
 use Drupal\search_api\IndexInterface;
+use Drupal\search_api\Item\Item;
+use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Query\QueryInterface;
+use Drupal\search_api\Utility\Utility;
 use Drupal\search_api_es\Connector;
-use Drupal\search_api_es\Utility\FieldHelper;
-use Elasticsearch\ClientBuilder;
+use Drupal\search_api_es\Utility\Query\Condition\ConditionHelper;
+use Drupal\search_api_es\Utility\FieldTypeConvert;
+use Drupal\search_api_es\Utility\Query\MustHelper;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -109,19 +114,21 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
           ],
           'properties' => [
             '_language' => [
-              'type' => FieldHelper::associateTypes()['string'],
+              'type' => FieldTypeConvert::associateTypes()['string'],
             ],
-          ]
+          ],
         ],
       ],
     ];
+
     foreach ($index->getFields() as $field_name => $field) {
       $params['body']['mappings']['properties'][$field_name] = [
-        'type' => FieldHelper::type($field->getType()),
+        'type' => FieldTypeConvert::type($field->getType()),
       ];
     }
 
     $client->indices()->create($params);
+    $index->reindex();
   }
 
   public function removeIndex($index) {
@@ -139,6 +146,7 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
 
     $client = $this->connector->getClient($this->configuration['server_url']);
     foreach ($items as $id => $item) {
+      $hit = [];
       $item_fields = $item->getFields();
       $params['body'][] = [
         'index' => [
@@ -148,7 +156,9 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
       ];
       $hit['_language'] = $item->getLanguage();
       foreach ($item_fields as $field_name => $item_field) {
-        $hit[$field_name] = $item_field->getValues();
+        foreach ($item_field->getValues() as $value) {
+          $hit[$field_name][] = $value instanceof TextValue ? $value->getText() : $value;
+        }
       }
       $params['body'][] = $hit;
     }
@@ -178,15 +188,61 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
    */
   public function search(QueryInterface $query) {
     $results = $query->getResults();
+
+    $params = ['index' => $query->getIndex()->id()];
     $client = $this
       ->connector
       ->getClient($this->configuration['server_url']);
     // Set only result count if exist 'server_index_status' tag.
     if ($query->hasTag('server_index_status')) {
-      $response = $client->search(['index' => $query->getIndex()->id()]);
+      // @see search_api_preprocess_search_api_index
+      $response = $client->search($params);
       $results->setResultCount($response['hits']['total']['value']);
 
       return;
+    }
+
+    $params['body'] = [
+      'from' => $query->getOption('offset', 0),
+      'size' => $query->getOption('limit', 10),
+      'sort' => $query->getSorts(),
+      'query' => [
+        'bool' => [
+          'must' => MustHelper::get($query->getKeys(), $query->getFulltextFields()),
+        ] + ConditionHelper::convertGroup($query->getConditionGroup()),
+      ],
+    ];
+
+    // Search in elasticsearch.
+    $response = $client->search($params);
+    $results->setExtraData('searck_api_es_response', $response);
+
+    // Add elsaticsearch result to Query.
+    $results->setResultCount($response['hits']['total']['value']);
+    foreach ($response['hits']['hits'] as $hit) {
+      /** @var \Drupal\search_api\Utility\FieldsHelper $field_helper */
+      $field_helper = \Drupal::service('search_api.fields_helper');
+      $result_item = $field_helper->createItem($query->getIndex(), $hit['_id']);
+      $index_fields = $query->getIndex()->getFields();
+      foreach ($index_fields as $index_field) {
+        $field = clone $index_field;
+        // Skip if index field_id not found in elasticesearch.
+        if (!isset($hit['_source'][$field->getFieldIdentifier()])) {
+          continue;
+        }
+
+        if (is_array($hit['_source'][$field->getFieldIdentifier()])) {
+          foreach ($hit['_source'][$field->getFieldIdentifier()] as $item) {
+            $field->addValue($item);
+          }
+        }
+        else {
+          $field->addValue($hit['_source'][$field->getFieldIdentifier()]);
+        }
+
+        $result_item->setField($field->getFieldIdentifier(), $field);
+      }
+      $results->addResultItem($result_item);
     }
   }
 
@@ -264,6 +320,10 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
     ];
 
     return $info;
+  }
+
+  protected function extraxtResult(QueryInterface $query, $response) {
+
   }
 
 }
