@@ -1,6 +1,6 @@
 <?php
 
-namespace Drupal\search_api_es\Utility;
+namespace Drupal\search_api_es\Utility\Query;
 
 class FieldTypeConvert {
 

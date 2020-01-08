@@ -4,20 +4,17 @@ namespace Drupal\search_api_es\Plugin\search_api\backend;
 
 use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Annotation\Translation;
-use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\PluginFormInterface;
 use Drupal\search_api\Annotation\SearchApiBackend;
 use Drupal\search_api\Backend\BackendPluginBase;
 use Drupal\search_api\IndexInterface;
-use Drupal\search_api\Item\Item;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Query\QueryInterface;
-use Drupal\search_api\Utility\Utility;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Query\Condition\ConditionHelper;
-use Drupal\search_api_es\Utility\FieldTypeConvert;
-use Drupal\search_api_es\Utility\Query\MustHelper;
+use Drupal\search_api_es\Utility\Query\FieldTypeConvert;
+use Drupal\search_api_es\Utility\Query\FullTextConverter;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -100,7 +97,7 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
     if ($client->indices()->exists(['index' => $index->id()])) {
       $client->indices()->delete(['index' => $index->id()]);
     }
-
+    // Create new index. Add field mappings and settings.
     $params = [
       'index' => $index->id(),
       'body' => [
@@ -207,9 +204,12 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
       'size' => $query->getOption('limit', 10),
       'sort' => $query->getSorts(),
       'query' => [
-        'bool' => [
-          'must' => MustHelper::get($query->getKeys(), $query->getFulltextFields()),
-        ] + ConditionHelper::convertGroup($query->getConditionGroup()),
+        'bool' => (new FullTextConverter(
+            $query->getKeys(),
+            $query->getFulltextFields(),
+            $query->getParseMode()->getPluginId()
+          ))->get()
+          + ConditionHelper::convertGroup($query->getConditionGroup()),
       ],
     ];
 
