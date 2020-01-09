@@ -233,6 +233,14 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       return;
     }
 
+    $fulltext_fields = [];
+    foreach ($query->getFulltextFields() as $fulltextField) {
+      $fulltext_fields[] = [
+        'name' => $fulltextField,
+        'boost' => $query->getIndex()->getField($fulltextField)->getBoost(),
+      ];
+    }
+
     $params['body'] = [
       'from' => $query->getOption('offset', 0),
       'size' => $query->getOption('limit', 10),
@@ -240,7 +248,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       'query' => [
         'bool' => (new FullTextConverter(
             $query->getKeys(),
-            $query->getFulltextFields(),
+            $fulltext_fields,
             $query->getParseMode()->getPluginId()
           ))->get()
           + ConditionHelper::convertGroup($query->getConditionGroup()),

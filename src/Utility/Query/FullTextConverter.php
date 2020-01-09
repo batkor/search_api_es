@@ -36,7 +36,7 @@ class FullTextConverter {
    */
   public function __construct($keys, $fields, string $parse_mode_id = 'direct') {
     $this->keys = $keys;
-    $this->fields = $fields;
+    $this->convertFields($fields);
     $this->parse_mode_id = $parse_mode_id;
   }
 
@@ -125,26 +125,6 @@ class FullTextConverter {
   }
 
   /**
-   * Add every keys query prefix.
-   *
-   * @return array|string
-   *
-   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-syntax
-   */
-  protected function addQueryPrefix() {
-    $new_keys = [];
-    if (is_array($this->keys)) {
-      foreach ($this->keys as $key) {
-        $new_keys[] = "$key*";
-      }
-    }
-    else {
-      $new_keys = "$this->keys*";
-    }
-    return $new_keys;
-  }
-
-  /**
    * Set find type "must" or "must_not".
    *
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-bool-query.html
@@ -163,19 +143,19 @@ class FullTextConverter {
   }
 
   /**
-   * Returns associate array for override parse mode.
-   * Used multi field support elsticsearch query mode.
+   * Set search field after convert.
    *
-   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/full-text-queries.html
-   *
-   * @return array
+   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-boost
    */
-  protected static function associateModeType() {
-    return [
-      'direct' => 'multi_match',
-      'phrase' => 'match_phrase',
-      'terms' => 'match_bool_prefix',
-    ];
+  protected function convertFields(array $fields) {
+    foreach ($fields as $field) {
+      if (is_string($field)) {
+        $this->fields[] = $field;
+      }
+      if (isset($field['name'])) {
+        $this->fields[] = isset($field['boost']) ? "{$field['name']}^{$field['boost']}" : '';
+      }
+    }
   }
 
 }
