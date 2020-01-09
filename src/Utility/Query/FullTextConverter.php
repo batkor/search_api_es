@@ -99,7 +99,7 @@ class FullTextConverter {
     return [
       $this->queryType() => [
         'simple_query_string' => [
-          'query' => is_array($this->keys) ? implode($this->addGlueOperators(), $this->keys) : $this->keys,
+          'query' => implode('|', $this->addQueryPrefix()),
           'fields' => $this->fields,
           'minimum_should_match' => '-35%',
         ],
@@ -108,20 +108,26 @@ class FullTextConverter {
   }
 
   /**
-   * Adding operators glue for keys.
+   * Add every keys query prefix.
+   *
+   * @return array|string
    *
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-syntax
-   *
-   * @return string
    */
-  protected function addGlueOperators() {
-    $operator = '|';
-    if (isset($this->keys['#conjunction'])) {
-      $operator = $this->keys['#conjunction'] == 'AND' ? '+' : '|';
-      unset($this->keys['#conjunction']);
+  protected function addQueryPrefix() {
+    $new_keys = [];
+    if (is_array($this->keys)) {
+      if (isset($this->keys['#conjunction'])) {
+        unset($this->keys['#conjunction']);
+      }
+      foreach ($this->keys as $key) {
+        $new_keys[] = "$key*";
+      }
     }
-
-    return $operator;
+    else {
+      $new_keys = "$this->keys*";
+    }
+    return $new_keys;
   }
 
   /**
