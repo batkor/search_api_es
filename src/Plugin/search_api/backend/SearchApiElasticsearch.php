@@ -5,6 +5,7 @@ namespace Drupal\search_api_es\Plugin\search_api\backend;
 use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Annotation\Translation;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Messenger\Messenger;
 use Drupal\Core\Plugin\PluginFormInterface;
 use Drupal\search_api\Annotation\SearchApiBackend;
 use Drupal\search_api\Backend\BackendPluginBase;
@@ -15,18 +16,20 @@ use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Query\Condition\ConditionHelper;
 use Drupal\search_api_es\Utility\Query\FieldTypeConvert;
 use Drupal\search_api_es\Utility\Query\FullTextConverter;
+use Elasticsearch\Common\Exceptions\ElasticsearchException;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Apache Solr backend for search api.
+ * Elasticsearch backend for search api.
  *
  * @SearchApiBackend(
  *   id = "search_api_es",
- *   label = @Translation("Elasticesearch"),
+ *   label = @Translation("Elasticsearch"),
  *   description = @Translation("Index items using an Elasticsearch search server.")
  * )
  */
-class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInterface {
+class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInterface {
 
   /**
    * @var \Drupal\search_api_es\Connector
@@ -34,21 +37,37 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
   protected $connector;
 
   /**
-   * SearchApiElasticesearch constructor.
+   * @var \Psr\Log\LoggerInterface
+   */
+  protected $logger;
+
+  /**
+   * @var \Drupal\Core\Messenger\Messenger
+   */
+  protected $messenger;
+
+  /**
+   * SearchApiElasticsearch constructor.
    *
    * @param array $configuration
    * @param $plugin_id
    * @param array $plugin_definition
    * @param \Drupal\search_api_es\Connector $connector
+   * @param \Psr\Log\LoggerInterface $logger
+   * @param \Drupal\Core\Messenger\Messenger $messenger
    */
   public function __construct(
     array $configuration,
     $plugin_id,
     array $plugin_definition,
-    Connector $connector
+    Connector $connector,
+    LoggerInterface $logger,
+    Messenger $messenger
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->connector = $connector;
+    $this->logger = $logger;
+    $this->messenger = $messenger;
   }
 
   /**
@@ -64,7 +83,9 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
       $configuration,
       $plugin_id,
       $plugin_definition,
-      $container->get('search_api_es.connector')
+      $container->get('search_api_es.connector'),
+      $container->get('logger.channel.search_api_es'),
+      $container->get('messenger')
     );
   }
 
@@ -72,20 +93,18 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
    * @inheritDoc
    */
   public function addIndex(IndexInterface $index) {
-    $params = [
-      'index' => $index->id(),
-      'body' => [
-        'settings' => [
-          'number_of_shards' => 3,
-          'number_of_replicas' => 2,
-        ],
-      ],
-    ];
-    $this
-      ->connector
-      ->getClient($this->configuration['server_url'])
-      ->indices()
-      ->create($params);
+    try {
+      $this
+        ->connector
+        ->getClient($this->configuration['server_url'])
+        ->indices()
+        ->create($this->connector->buildParams($index));
+    } catch (ElasticsearchException $e) {
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
+      $this->messenger->addWarning($this->t('Not create elasticsearch index.'));
+    }
+
   }
 
   public function updateIndex(IndexInterface $index) {
@@ -97,40 +116,42 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
     if ($client->indices()->exists(['index' => $index->id()])) {
       $client->indices()->delete(['index' => $index->id()]);
     }
+
     // Create new index. Add field mappings and settings.
-    $params = [
-      'index' => $index->id(),
-      'body' => [
-        'settings' => [
-          'number_of_shards' => 3,
-          'number_of_replicas' => 2,
-        ],
-        'mappings' => [
-          '_source' => [
-            'enabled' => TRUE,
-          ],
-          'properties' => [
-            '_language' => [
-              'type' => FieldTypeConvert::associateTypes()['string'],
-            ],
-          ],
+    $params = $this->connector->buildParams($index);
+    // Add base mapping settings.
+    $params['body']['mappings'] = [
+      '_source' => [
+        'enabled' => TRUE,
+      ],
+      'properties' => [
+        '_language' => [
+          'type' => FieldTypeConvert::associateTypes()['string'],
         ],
       ],
     ];
 
+    // Add mappings for every field.
     foreach ($index->getFields() as $field_name => $field) {
       $params['body']['mappings']['properties'][$field_name] = [
         'type' => FieldTypeConvert::type($field->getType()),
       ];
     }
 
-    $client->indices()->create($params);
+    try {
+      $client->indices()->create($params);
+    } catch (ElasticsearchException $e) {
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
+    }
     $index->reindex();
   }
 
   public function removeIndex($index) {
     $client = $this->connector->getClient($this->configuration['server_url']);
-    $client->indices()->delete(['index' => $index->id()]);
+    if ($client->indices()->exists(['index' => $index->id()])) {
+      $client->indices()->delete(['index' => $index->id()]);
+    }
   }
 
   /**
@@ -159,8 +180,13 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
       }
       $params['body'][] = $hit;
     }
-    $client->bulk($params);
 
+    try {
+      $client->bulk($params);
+    } catch (ElasticsearchException $e) {
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
+    }
     return array_keys($items);
   }
 
@@ -176,7 +202,9 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
    */
   public function deleteAllIndexItems(IndexInterface $index, $datasource_id = NULL) {
     $client = $this->connector->getClient($this->configuration['server_url']);
-    $client->indices()->delete(['index' => $index->id()]);
+    if ($client->indices()->exists(['index' => $index->id()])) {
+      $client->indices()->delete(['index' => $index->id()]);
+    }
     $client->indices()->create(['index' => $index->id()]);
   }
 
@@ -193,8 +221,14 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
     // Set only result count if exist 'server_index_status' tag.
     if ($query->hasTag('server_index_status')) {
       // @see search_api_preprocess_search_api_index
-      $response = $client->search($params);
-      $results->setResultCount($response['hits']['total']['value']);
+      try {
+        $response = $client->search($params);
+        $results->setResultCount($response['hits']['total']['value']);
+      } catch (ElasticsearchException $e) {
+        $results->setResultCount(0);
+        $this->messenger->addError($e->getMessage());
+        $this->logger->error($e);
+      }
 
       return;
     }
@@ -214,19 +248,28 @@ class SearchApiElasticesearch extends BackendPluginBase implements PluginFormInt
     ];
 
     // Search in elasticsearch.
-    $response = $client->search($params);
-    $results->setExtraData('searck_api_es_response', $response);
+    $hits = [];
+    try {
+      $response = $client->search($params);
+      $results->setExtraData('searck_api_es_response', $response);
+      $results->setResultCount($response['hits']['total']['value']);
+      $hits = $response['hits']['hits'];
+    } catch (\Exception $e) {
+      $results->setResultCount(0);
+      $response['hits']['hits'] = [];
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
+    }
 
     // Add elsaticsearch result to Query.
-    $results->setResultCount($response['hits']['total']['value']);
-    foreach ($response['hits']['hits'] as $hit) {
+    foreach ($hits as $hit) {
       /** @var \Drupal\search_api\Utility\FieldsHelper $field_helper */
       $field_helper = \Drupal::service('search_api.fields_helper');
       $result_item = $field_helper->createItem($query->getIndex(), $hit['_id']);
       $index_fields = $query->getIndex()->getFields();
       foreach ($index_fields as $index_field) {
         $field = clone $index_field;
-        // Skip if index field_id not found in elasticesearch.
+        // Skip if index field_id not found in elasticsearch.
         if (!isset($hit['_source'][$field->getFieldIdentifier()])) {
           continue;
         }

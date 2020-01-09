@@ -4,3 +4,103 @@
  * @file
  * Primary module hooks for search_api_es module.
  */
+
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Link;
+use Drupal\Core\Url;
+use Drupal\search_api\Entity\Index;
+
+/**
+ * Implements hook_form_FORM_ID_alter().
+ *
+ * Analyzer form elements for search_api_index entity.
+ */
+function search_api_es_form_search_api_index_edit_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  $index = $form_state->getFormObject()->getEntity();
+  // Skip if index entity not exist.
+  if (!$index instanceof Index) {
+    return;
+  }
+
+  // Get default value from entity third party settings.
+  $settings = $index->getThirdPartySettings('search_api_es');
+  $es_analyzer = isset($settings['es_analyzer']) ? $settings['es_analyzer'] : [];
+  $form['elasticsearch_wrapper'] = [
+    '#type' => 'details',
+    '#title' => t('Elasticsearch'),
+    '#tree' => FALSE,
+    '#open' => !empty($es_analyzer),
+    '#states' => [
+      'visible' => [
+        ':input[name="server"]' => [
+          'value' => 'elasticsearch',
+        ],
+      ],
+    ],
+  ];
+
+  $form['elasticsearch_wrapper']['number_of_shards'] = [
+    '#type' => 'number',
+    '#title' => t('Shards'),
+    '#default_value' => isset($settings['number_of_shards']) ? $settings['number_of_shards'] : 1,
+    '#description' => Link::fromTextAndUrl('More information', Url::fromUri('https://www.elastic.co/guide/en/elasticsearch/client/curator/current/option_number_of_shards.html', ['attributes' => ['target' => '_blank']])),
+  ];
+
+  $form['elasticsearch_wrapper']['number_of_replicas'] = [
+    '#type' => 'number',
+    '#title' => t('Replicas'),
+    '#default_value' => isset($settings['number_of_replicas']) ? $settings['number_of_replicas'] : 2,
+    '#description' => Link::fromTextAndUrl('More information', Url::fromUri('https://www.elastic.co/guide/en/elasticsearch/client/curator/current/option_number_of_replicas.html', ['attributes' => ['target' => '_blank']])),
+  ];
+
+  $options = [];
+  $descriptions = [];
+  /** @var \Drupal\search_api_es\EsAnalyzerPluginManager $manager */
+  $manager = \Drupal::service('plugin.manager.es_analyzer');
+  foreach ($manager->getDefinitions() as $def_id => $def) {
+    $options[$def_id] = $def['label'];
+    $descriptions[$def_id] = ['#description' => $def['description']];
+  }
+
+  $form['elasticsearch_wrapper']['es_analyzer'] = [
+      '#type' => 'checkboxes',
+      '#title' => t('Available analyzers'),
+      '#options' => $options,
+      '#default_value' => $es_analyzer,
+      '#description' => Link::fromTextAndUrl('More information', Url::fromUri('https://www.elastic.co/guide/en/elasticsearch/reference/current/search-analyzer.html', ['attributes' => ['target' => '_blank']])),
+    ] + $descriptions;
+
+  array_unshift($form['actions']['submit']['#submit'], '_search_api_es_save_analyzer');
+
+}
+
+/**
+ * Save Elasticsearch analyzers for current index.
+ *
+ * @param $form
+ * @param \Drupal\Core\Form\FormStateInterface $form_state
+ *
+ * @see search_api_es_form_search_api_index_edit_form_alter
+ */
+function _search_api_es_save_analyzer(&$form, FormStateInterface $form_state) {
+  $index = $form_state->getFormObject()->getEntity();
+  // Skip if index entity not exist.
+  if (!$index instanceof Index) {
+    return;
+  }
+  $index->setThirdPartySetting(
+    'search_api_es',
+    'es_analyzer',
+    array_filter($form_state->getValue('es_analyzer', []))
+  );
+  $index->setThirdPartySetting(
+    'search_api_es',
+    'number_of_shards',
+    $form_state->getValue('number_of_shards', 1)
+  );
+  $index->setThirdPartySetting(
+    'search_api_es',
+    'number_of_replicas',
+    $form_state->getValue('number_of_replicas', 2)
+  );
+}

@@ -99,7 +99,7 @@ class FullTextConverter {
     return [
       $this->queryType() => [
         'simple_query_string' => [
-          'query' => is_array($this->keys) ? implode($this->addGlueOperators(), $this->addQueryPrefix()) : $this->keys,
+          'query' => is_array($this->keys) ? implode($this->addGlueOperators(), $this->keys) : $this->keys,
           'fields' => $this->fields,
           'minimum_should_match' => '-35%',
         ],

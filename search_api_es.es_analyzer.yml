@@ -1,0 +1,42 @@
+default_analyzer:
+  label: 'Default (English)'
+  description: 'This default index configuration.'
+  analyzer:
+    default_analyzer:
+      tokenizer:  'standard'
+      filter: [
+        'english_possessive_stemmer',
+        'lowercase',
+        'english_stop',
+        'english_stemmer',
+      ]
+  filter:
+    english_stop:
+      type:       'stop'
+      stopwords:  '_english_'
+    english_stemmer:
+      type:       'stemmer'
+      language:   'english'
+    english_possessive_stemmer:
+      type:       'stemmer'
+      language:   'possessive_english'
+
+russia_analyzer:
+  label: 'Russian'
+  description: 'Index configuration for Russian language.'
+  analyzer:
+    russia_analyzer:
+      char_filter: ['html_strip', 'ru']
+      tokenizer: 'standard'
+      filter: ['lowercase', 'ru_stop', 'ru_stemmer']
+  filter:
+    ru_stop:
+      type: 'stop'
+      stopwords: '_russian_'
+    ru_stemmer:
+      type: 'stemmer'
+      stopwords: 'russian'
+  char_filter:
+    ru:
+      type: 'mapping'
+      mappings: ['Ё=>Е', 'ё=>е']
