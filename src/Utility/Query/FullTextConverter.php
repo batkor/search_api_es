@@ -96,12 +96,15 @@ class FullTextConverter {
    * @return array
    */
   protected function simpleQueryString() {
+    if (isset($this->keys['#conjunction'])) {
+      unset($this->keys['#conjunction']);
+    }
     return [
       $this->queryType() => [
         'simple_query_string' => [
-          'query' => implode('|', $this->addQueryPrefix()),
+          'query' => implode('*|', $this->keys),
           'fields' => $this->fields,
-          'minimum_should_match' => '-35%',
+          'minimum_should_match' => '-50%',
         ],
       ],
     ];
@@ -113,6 +116,8 @@ class FullTextConverter {
    * @return array|string
    *
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-syntax
+   *
+   * @todo Remove this method?
    */
   protected function addQueryPrefix() {
     $new_keys = [];
@@ -156,10 +161,10 @@ class FullTextConverter {
   protected function convertFields(array $fields) {
     foreach ($fields as $field) {
       if (is_string($field)) {
-        $this->fields[] = $field;
+        $this->fields[] = "$field*";
       }
       if (isset($field['name'])) {
-        $this->fields[] = isset($field['boost']) ? "{$field['name']}^{$field['boost']}" : '';
+        $this->fields[] = isset($field['boost']) ? "{$field['name']}*^{$field['boost']}" : "{$field['name']}*";
       }
     }
   }

@@ -35,7 +35,7 @@ russia_analyzer:
       stopwords: '_russian_'
     ru_stemmer:
       type: 'stemmer'
-      stopwords: 'russian'
+      language: 'russian'
   char_filter:
     ru:
       type: 'mapping'

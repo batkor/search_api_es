@@ -132,10 +132,22 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     ];
 
     // Add mappings for every field.
+    $fulltext_fields = $index->getFulltextFields();
+    $enable_analyzers = $index->getThirdPartySetting('search_api_es', 'es_analyzer', []);
     foreach ($index->getFields() as $field_name => $field) {
       $params['body']['mappings']['properties'][$field_name] = [
         'type' => FieldTypeConvert::type($field->getType()),
       ];
+      if (in_array($field_name, $fulltext_fields)) {
+        $fields = [];
+        foreach ($enable_analyzers as $enable_analyzer) {
+          $fields[$enable_analyzer] = [
+            'type' => FieldTypeConvert::type($field->getType()),
+            'analyzer' => $enable_analyzer,
+          ];
+        }
+        $params['body']['mappings']['properties'][$field_name]['fields'] = $fields;
+      }
     }
 
     try {
