@@ -28,7 +28,7 @@ russia_analyzer:
     russia_analyzer:
       char_filter: ['html_strip', 'ru']
       tokenizer: 'standard'
-      filter: ['lowercase', 'ru_stop', 'ru_stemmer']
+      filter: ['lowercase', 'ru_stop', 'ru_stemmer', 'light_ru_stemmer']
   filter:
     ru_stop:
       type: 'stop'
@@ -36,6 +36,9 @@ russia_analyzer:
     ru_stemmer:
       type: 'stemmer'
       language: 'russian'
+    light_ru_stemmer:
+      type: 'stemmer'
+      language: 'light_russian'
   char_filter:
     ru:
       type: 'mapping'

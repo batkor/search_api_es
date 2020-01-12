@@ -28,6 +28,20 @@ class FullTextConverter {
   protected $parse_mode_id;
 
   /**
+   * This conjunction.
+   *
+   * @var string
+   */
+  protected $conjunction;
+
+  /**
+   * This negation.
+   *
+   * @var bool
+   */
+  protected $negation = FALSE;
+
+  /**
    * FullTextConverter constructor.
    *
    * @param array|string|null $keys
@@ -35,6 +49,16 @@ class FullTextConverter {
    * @param string $parse_mode_id
    */
   public function __construct($keys, $fields, string $parse_mode_id = 'direct') {
+    if (isset($keys['#conjunction'])) {
+      $this->conjunction = $keys['#conjunction'];
+      unset($keys['#conjunction']);
+    }
+
+    if (isset($this->keys['#negation'])) {
+      $this->negation = $this->keys['#negation'];
+      unset($keys['#negation']);
+    }
+
     $this->keys = $keys;
     $this->convertFields($fields);
     $this->parse_mode_id = $parse_mode_id;
@@ -74,9 +98,6 @@ class FullTextConverter {
    * @return array
    */
   protected function multiMatch($phrase = FALSE) {
-    if (isset($this->keys['#conjunction'])) {
-      unset($this->keys['#conjunction']);
-    }
     $output = [
       $this->queryType() => [
         'multi_match' => [
@@ -96,15 +117,12 @@ class FullTextConverter {
    * @return array
    */
   protected function simpleQueryString() {
-    if (isset($this->keys['#conjunction'])) {
-      unset($this->keys['#conjunction']);
-    }
     return [
       $this->queryType() => [
         'simple_query_string' => [
           'query' => implode('*|', $this->keys),
           'fields' => $this->fields,
-          'minimum_should_match' => '-50%',
+          'minimum_should_match' => '50%',
         ],
       ],
     ];
@@ -122,9 +140,6 @@ class FullTextConverter {
   protected function addQueryPrefix() {
     $new_keys = [];
     if (is_array($this->keys)) {
-      if (isset($this->keys['#conjunction'])) {
-        unset($this->keys['#conjunction']);
-      }
       foreach ($this->keys as $key) {
         $new_keys[] = "$key*";
       }
@@ -132,6 +147,7 @@ class FullTextConverter {
     else {
       $new_keys = "$this->keys*";
     }
+
     return $new_keys;
   }
 
@@ -141,16 +157,7 @@ class FullTextConverter {
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-bool-query.html
    */
   protected function queryType() {
-
-    $type = 'must';
-    if (isset($this->keys['#negation'])) {
-      if ($this->keys['#negation']) {
-        $type = 'must_not';
-      }
-      unset($this->keys['#negation']);
-    }
-
-    return $type;
+    return $this->negation ? 'must_not' : 'must';
   }
 
   /**
