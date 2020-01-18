@@ -1,8 +1,8 @@
 <?php
 
-namespace Drupal\search_api_es\Utility\Query;
+namespace Drupal\search_api_es\Utility\Converter;
 
-class FieldTypeConvert {
+class FieldTypeConverter {
 
   public static function type(string $source) {
     $assoc = self::associateTypes();

@@ -13,9 +13,10 @@ use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api_es\Connector;
-use Drupal\search_api_es\Utility\Query\Condition\ConditionHelper;
-use Drupal\search_api_es\Utility\Query\FieldTypeConvert;
-use Drupal\search_api_es\Utility\Query\FullTextConverter;
+use Drupal\search_api_es\Utility\Converter\ConditionConverter;
+use Drupal\search_api_es\Utility\Converter\FieldTypeConverter;
+use Drupal\search_api_es\Utility\Converter\FullTextConverter;
+use Drupal\search_api_es\Utility\Converter\MltConverter;
 use Elasticsearch\Common\Exceptions\ElasticsearchException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -126,7 +127,14 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       ],
       'properties' => [
         '_language' => [
-          'type' => FieldTypeConvert::associateTypes()['string'],
+          'type' => FieldTypeConverter::associateTypes()['string'],
+          'fields' => [
+            'mlt' => [
+              "type" => "text",
+              "analyzer" => "keyword",
+              'term_vector' => 'yes',
+            ],
+          ],
         ],
       ],
     ];
@@ -136,18 +144,24 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $enable_analyzers = $index->getThirdPartySetting('search_api_es', 'es_analyzer', []);
     foreach ($index->getFields() as $field_name => $field) {
       $params['body']['mappings']['properties'][$field_name] = [
-        'type' => FieldTypeConvert::type($field->getType()),
+        'type' => FieldTypeConverter::type($field->getType()),
+      ];
+      $fields = [
+        'mlt' => [
+          "type" => "text",
+          "analyzer" => "keyword",
+          'term_vector' => 'yes',
+        ]
       ];
       if (in_array($field_name, $fulltext_fields)) {
-        $fields = [];
         foreach ($enable_analyzers as $enable_analyzer) {
           $fields[$enable_analyzer] = [
-            'type' => FieldTypeConvert::type($field->getType()),
+            'type' => FieldTypeConverter::type($field->getType()),
             'analyzer' => $enable_analyzer,
           ];
         }
-        $params['body']['mappings']['properties'][$field_name]['fields'] = $fields;
       }
+      $params['body']['mappings']['properties'][$field_name]['fields'] = $fields;
     }
 
     try {
@@ -199,6 +213,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $this->messenger->addError($e->getMessage());
       $this->logger->error($e);
     }
+
     return array_keys($items);
   }
 
@@ -230,6 +245,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $client = $this
       ->connector
       ->getClient($this->configuration['server_url']);
+
     // Set only result count if exist 'server_index_status' tag.
     if ($query->hasTag('server_index_status')) {
       // @see search_api_preprocess_search_api_index
@@ -246,11 +262,13 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $fulltext_fields = [];
-    foreach ($query->getFulltextFields() as $fulltextField) {
-      $fulltext_fields[] = [
-        'name' => $fulltextField,
-        'boost' => $query->getIndex()->getField($fulltextField)->getBoost(),
-      ];
+    if (is_array($query->getFulltextFields())) {
+      foreach ($query->getFulltextFields() as $fulltextField) {
+        $fulltext_fields[] = [
+          'name' => $fulltextField,
+          'boost' => $query->getIndex()->getField($fulltextField)->getBoost(),
+        ];
+      }
     }
 
     $params['body'] = [
@@ -258,15 +276,19 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       'size' => $query->getOption('limit', 10),
       'sort' => $query->getSorts(),
       'query' => [
-        'bool' => (new FullTextConverter(
+        'bool' => FullTextConverter::create(
             $query->getKeys(),
             $fulltext_fields,
             $query->getParseMode()->getPluginId()
-          ))->get()
-          + ConditionHelper::convertGroup($query->getConditionGroup()),
+          )->get()
+          + ConditionConverter::convertGroup($query->getConditionGroup()),
       ],
     ];
 
+    if ($mlt_options = $query->getOption('search_api_mlt')) {
+      $params['body']['query']['bool']['must']['more_like_this'] = MltConverter::create($mlt_options)->get();
+    }
+    vd($params['body']['query']['bool']);
     // Search in elasticsearch.
     $hits = [];
     try {
@@ -307,6 +329,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       }
       $results->addResultItem($result_item);
     }
+
   }
 
   /**
@@ -358,6 +381,10 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
    */
   public function submitConfigurationForm(array &$form, FormStateInterface $form_state) {
     // TODO: Implement submitConfigurationForm() method.
+  }
+
+  public function getSupportedFeatures() {
+    return ['search_api_mlt'];
   }
 
   /**

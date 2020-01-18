@@ -1,0 +1,182 @@
+<?php
+
+namespace Drupal\search_api_es\Form;
+
+use Drupal\Core\Ajax\AjaxResponse;
+use Drupal\Core\Ajax\CloseDialogCommand;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Link;
+use Drupal\Core\Url;
+use Drupal\search_api\Entity\Index;
+use Drupal\search_api\Item\FieldInterface;
+
+class EsFieldEditForm extends FormBase {
+
+  /**
+   * @var Index
+   */
+  protected $index;
+
+  /**
+   * @var FieldInterface
+   */
+  protected $field;
+
+  /**
+   * @inheritDoc
+   */
+  public function getFormId() {
+    return 'es_field_edit';
+  }
+
+  /**
+   * @inheritDoc
+   */
+  public function buildForm(array $form, FormStateInterface $form_state, $index_id = NULL, $field_id = NULL) {
+
+    $this->index = Index::load($index_id);
+    if (!$this->index instanceof Index) {
+      $form['warning'] = ['#markup' => $this->t('Index @index_id not found', ['@index' => $index_id])];
+
+      return $form;
+    }
+
+    $fields = $this->index->getFields();
+    $this->field = isset($fields[$field_id]) ? $fields[$field_id] : NULL;
+    if (!$this->field instanceof FieldInterface) {
+      $form['warning'] = ['#markup' => $this->t('Field @field_id not found', ['@field_id' => $field_id])];
+
+      return $form;
+    }
+    $config = $this->field->getConfiguration();
+    // @todo Analyzer.
+    //$form['analyzer'] = [
+    //  '#type' => 'checkboxes',
+    //  '#title' => t('Available analyzers'),
+    //];
+    $form['boost'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Boost'),
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/mapping-boost.html'),
+      '#defaulr_value' => isset($config['boost']) ? $config['boost'] : NULL,
+    ];
+
+    $form['copy_to'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Copy to'),
+      '#options' => array_keys($this->index->getFields()),
+      '#empty_option' => $this->t('- None -'),
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/copy-to.html'),
+      '#defaulr_value' => isset($config['copy_to']) ? $config['copy_to'] : NULL,
+    ];
+
+    $form['index_phrases'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Index phrases'),
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/index-phrases.html'),
+      '#defaulr_value' => isset($config['index_phrases']) ? $config['index_phrases'] : FALSE,
+    ];
+
+    $form['index_prefixes'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Index prefixes'),
+      '#open' => TRUE,
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/index-prefixes.html'),
+      'min_chars' => [
+        '#type' => 'number',
+        '#title' => $this->t('Min chars'),
+        '#defaulr_value' => isset($config['index_prefixes']['min_chars']) ? $config['index_prefixes']['min_chars'] : 2,
+        '#min' => 0,
+      ],
+      'max_chars' => [
+        '#type' => 'number',
+        '#title' => $this->t('Max chars'),
+        '#defaulr_value' => isset($config['index_prefixes']['min_chars']) ? $config['index_prefixes']['min_chars'] : 5,
+        '#min' => 0,
+        '#max' => 20,
+      ]
+    ];
+
+    $form['similarity'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Similarity'),
+      '#options' => [
+        'BM25' => 'BM25',
+        'classic' => 'classic',
+        'boolean' => 'boolean',
+      ],
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/similarity.html'),
+      '#defaulr_value' => isset($config['similarity']) ? $config['similarity'] : 'BM25',
+    ];
+
+    $form['term_vector'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Similarity'),
+      '#options' => [
+        'no' => 'no',
+        'yes' => 'yes',
+        'with_positions' => 'with_positions',
+        'with_offsets' => 'with_offsets',
+        'with_positions_offsets' => 'with_positions_offsets',
+        'with_positions_payloads' => 'with_positions_payloads',
+        'with_positions_offsets_payloads' => 'with_positions_offsets_payloads',
+      ],
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/term-vector.html'),
+      '#defaulr_value' => isset($config['term_vector']) ? $config['term_vector'] : 'no',
+    ];
+
+    $form['submit'] = [
+      '#type' => 'submit',
+      '#value' => $this->t('Save'),
+      '#ajax' => [
+        'callback' => '::submitForm',
+      ],
+    ];
+
+    return $form;
+  }
+
+  /**
+   * @inheritDoc
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state) {
+
+    $config = $field->getConfiguration();
+    $config['test'] = '1111';
+    $field->setConfiguration($config);
+    $this->index->setFields($fields);
+    $this->index->save();
+
+    return $this->closeDialog();
+  }
+
+  /**
+   * Returns ajax response command for close dialog.
+   *
+   * @return \Drupal\Core\Ajax\AjaxResponse
+   */
+  protected function closeDialog() {
+    $response = new AjaxResponse();
+    $response->addCommand(new CloseDialogCommand('#drupal-off-canvas'));
+
+    return $response;
+  }
+
+  protected function getConfiguration() {
+
+  }
+
+  /**
+   * Returns link.
+   *
+   * @param $path
+   * @param string $title
+   *
+   * @return \Drupal\Core\Link
+   */
+  protected function link($path, $title = 'More information') {
+    return Link::fromTextAndUrl($this->t($title), Url::fromUri($path, ['attributes' => ['target' => '_blank']]));
+  }
+
+}

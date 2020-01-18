@@ -1,15 +1,15 @@
 <?php
 
-namespace Drupal\search_api_es\Utility\Query\Condition;
+namespace Drupal\search_api_es\Utility\Converter;
 
 use Drupal\search_api\Query\ConditionGroupInterface;
 use Drupal\search_api\Query\ConditionInterface;
-use Drupal\search_api_es\Utility\Query\Condition\Operator\BoolOperator;
-use Drupal\search_api_es\Utility\Query\Condition\Operator\RangeOperator;
-use Drupal\search_api_es\Utility\Query\Condition\Operator\TermOperator;
-use Drupal\search_api_es\Utility\Query\Condition\Operator\TermsOperator;
+use Drupal\search_api_es\Utility\Converter\Condition\Operator\BoolOperator;
+use Drupal\search_api_es\Utility\Converter\Condition\Operator\RangeOperator;
+use Drupal\search_api_es\Utility\Converter\Condition\Operator\TermOperator;
+use Drupal\search_api_es\Utility\Converter\Condition\Operator\TermsOperator;
 
-class ConditionHelper {
+class ConditionConverter {
 
   /**
    * @param \Drupal\search_api\Query\ConditionGroupInterface $conditionGroup

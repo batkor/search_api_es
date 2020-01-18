@@ -5,17 +5,24 @@
  * Primary module hooks for search_api_es module.
  */
 
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\search_api\Entity\Index;
+use Drupal\search_api\Entity\Server;
 
 /**
  * Implements hook_form_FORM_ID_alter().
  *
  * Analyzer form elements for search_api_index entity.
  */
-function search_api_es_form_search_api_index_edit_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+
+  if (!in_array($form_id, ['search_api_index_form', 'search_api_index_edit_form'])) {
+    return;
+  }
+
   $index = $form_state->getFormObject()->getEntity();
   // Skip if index entity not exist.
   if (!$index instanceof Index) {
@@ -24,29 +31,29 @@ function search_api_es_form_search_api_index_edit_form_alter(&$form, FormStateIn
 
   // Get default value from entity third party settings.
   $settings = $index->getThirdPartySettings('search_api_es');
+
   $es_analyzer = isset($settings['es_analyzer']) ? $settings['es_analyzer'] : [];
-  $form['elasticsearch_wrapper'] = [
+
+  $form['third_party_settings']['search_api_es'] = [
     '#type' => 'details',
     '#title' => t('Elasticsearch'),
-    '#tree' => FALSE,
+    '#tree' => TRUE,
     '#open' => !empty($es_analyzer),
     '#states' => [
       'visible' => [
-        ':input[name="server"]' => [
-          'value' => 'elasticsearch',
-        ],
+        ':input[name="server"]' => _search_api_es_visibility(),
       ],
     ],
   ];
 
-  $form['elasticsearch_wrapper']['number_of_shards'] = [
+  $form['third_party_settings']['search_api_es']['number_of_shards'] = [
     '#type' => 'number',
     '#title' => t('Shards'),
     '#default_value' => isset($settings['number_of_shards']) ? $settings['number_of_shards'] : 1,
     '#description' => Link::fromTextAndUrl('More information', Url::fromUri('https://www.elastic.co/guide/en/elasticsearch/client/curator/current/option_number_of_shards.html', ['attributes' => ['target' => '_blank']])),
   ];
 
-  $form['elasticsearch_wrapper']['number_of_replicas'] = [
+  $form['third_party_settings']['search_api_es']['number_of_replicas'] = [
     '#type' => 'number',
     '#title' => t('Replicas'),
     '#default_value' => isset($settings['number_of_replicas']) ? $settings['number_of_replicas'] : 2,
@@ -62,7 +69,7 @@ function search_api_es_form_search_api_index_edit_form_alter(&$form, FormStateIn
     $descriptions[$def_id] = ['#description' => $def['description']];
   }
 
-  $form['elasticsearch_wrapper']['es_analyzer'] = [
+  $form['third_party_settings']['search_api_es']['es_analyzer'] = [
       '#type' => 'checkboxes',
       '#title' => t('Available analyzers'),
       '#options' => $options,
@@ -70,37 +77,70 @@ function search_api_es_form_search_api_index_edit_form_alter(&$form, FormStateIn
       '#description' => Link::fromTextAndUrl('More information', Url::fromUri('https://www.elastic.co/guide/en/elasticsearch/reference/current/search-analyzer.html', ['attributes' => ['target' => '_blank']])),
     ] + $descriptions;
 
-  array_unshift($form['actions']['submit']['#submit'], '_search_api_es_save_analyzer');
-
 }
 
 /**
- * Save Elasticsearch analyzers for current index.
- *
- * @param $form
- * @param \Drupal\Core\Form\FormStateInterface $form_state
- *
- * @see search_api_es_form_search_api_index_edit_form_alter
+ * Implements hook_form_FORM_ID_alter().
  */
-function _search_api_es_save_analyzer(&$form, FormStateInterface $form_state) {
-  $index = $form_state->getFormObject()->getEntity();
-  // Skip if index entity not exist.
-  if (!$index instanceof Index) {
-    return;
+function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInterface $form_state, $form_id) {
+  foreach ($form as &$element) {
+    // Skip if element not array or kot exist "#theme" key.
+    if (!is_array($element) || !isset($element['#theme'])) {
+      continue;
+    }
+    // Skip if theme does't match.
+    if ($element['#theme'] != 'search_api_admin_fields_table') {
+      continue;
+    }
+    $element['#header'][] = t('Elastic config');
+    // Skip if table empty.
+    if (!isset($element['fields']) || empty($element['fields'])) {
+      continue;
+    }
+
+    foreach ($element['fields'] as $field_id => &$row) {
+      $row['elastic_config'] = [
+        '#type' => 'link',
+        '#title' => t('Config'),
+        '#url' => Url::fromRoute('search_api_es.edit_field_config', [
+          'index_id' => $form_state->getFormObject()->getEntity()->id(),
+          'field_id' => $field_id,
+        ]),
+        '#attributes' => array(
+          'class' => 'use-ajax',
+          'data-dialog-renderer' => 'off_canvas',
+          'data-dialog-type' => 'dialog',
+          'data-dialog-options' => Json::encode(['width' => 250]),
+        ),
+        '#attached' => [
+          'library' => [
+            'core/drupal.dialog.ajax',
+          ],
+        ],
+      ];
+    }
+
   }
-  $index->setThirdPartySetting(
-    'search_api_es',
-    'es_analyzer',
-    array_filter($form_state->getValue('es_analyzer', []))
-  );
-  $index->setThirdPartySetting(
-    'search_api_es',
-    'number_of_shards',
-    $form_state->getValue('number_of_shards', 1)
-  );
-  $index->setThirdPartySetting(
-    'search_api_es',
-    'number_of_replicas',
-    $form_state->getValue('number_of_replicas', 2)
-  );
+  //$form_state->getFormObject()->getEntity()->getField('field_tags')->setConfiguration(['test' => 'asdasd']);
+  //$form_state->getFormObject()->getEntity()->save();
+  vd($form_state->getFormObject()->getEntity()->getField('field_tags')->getConfiguration());
+}
+
+/**
+ * Returns visibility state status values.
+ *
+ * @return array
+ */
+function _search_api_es_visibility() {
+  $valid_option = [];
+  $servers = Server::loadMultiple();
+  foreach ($servers as $server) {
+    if ($server->getBackendId() == 'search_api_es') {
+      $valid_option[] = [
+        'value' => $server->id(),
+      ];
+    }
+  }
+
+  return $valid_option;
 }

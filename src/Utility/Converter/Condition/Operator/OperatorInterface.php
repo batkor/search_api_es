@@ -1,6 +1,6 @@
 <?php
 
-namespace Drupal\search_api_es\Utility\Query\Condition\Operator;
+namespace Drupal\search_api_es\Utility\Converter\Condition\Operator;
 
 interface OperatorInterface {
 

@@ -1,6 +1,6 @@
 <?php
 
-namespace Drupal\search_api_es\Utility\Query;
+namespace Drupal\search_api_es\Utility\Converter;
 
 use Drupal\search_api\SearchApiException;
 
@@ -62,6 +62,10 @@ class FullTextConverter {
     $this->keys = $keys;
     $this->convertFields($fields);
     $this->parse_mode_id = $parse_mode_id;
+  }
+
+  public static function create($keys, $fields, string $parse_mode_id = 'direct') {
+    return new static($keys, $fields, $parse_mode_id);
   }
 
   /**
