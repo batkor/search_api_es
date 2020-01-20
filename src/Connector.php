@@ -77,9 +77,11 @@ class Connector {
     $settings = $index->getThirdPartySettings('search_api_es');
 
     $enable_analyzers = isset($settings['es_analyzer']) ? $settings['es_analyzer'] : [];
+    $enable_analyzers = array_filter($enable_analyzers);
     $analyzers = [];
     $filters = [];
     $char_filters = [];
+
     foreach ($enable_analyzers as $analyzer_plugin_id) {
       $analyzers += $this->getAnalyzer($analyzer_plugin_id);
       $filters += $this->getFilter($analyzer_plugin_id);

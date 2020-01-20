@@ -111,7 +111,7 @@ class FieldMapping {
    * @return array
    */
   protected function enabledAnalyzers() {
-    return $this->index->getThirdPartySetting('search_api_es', 'es_analyzer', []);
+    return array_filter($this->index->getThirdPartySetting('search_api_es', 'es_analyzer', []));
   }
 
   /**
