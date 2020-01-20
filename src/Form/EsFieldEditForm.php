@@ -49,26 +49,30 @@ class EsFieldEditForm extends FormBase {
 
       return $form;
     }
+
     $config = $this->field->getConfiguration();
-    // @todo Analyzer.
+    // @todo Use individual analyzer or global?
     //$form['analyzer'] = [
     //  '#type' => 'checkboxes',
     //  '#title' => t('Available analyzers'),
+    //  '#access' => $this->isFulltext(),
     //];
+
     $form['boost'] = [
-      '#type' => 'textfield',
+      '#type' => 'number',
       '#title' => $this->t('Boost'),
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/mapping-boost.html'),
-      '#defaulr_value' => isset($config['boost']) ? $config['boost'] : NULL,
+      '#default_value' => isset($config['boost']) ? $config['boost'] : 1,
+      '#min' => 0,
     ];
 
     $form['copy_to'] = [
-      '#type' => 'select',
+      '#type' => 'checkbox',
       '#title' => $this->t('Copy to'),
       '#options' => array_keys($this->index->getFields()),
       '#empty_option' => $this->t('- None -'),
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/copy-to.html'),
-      '#defaulr_value' => isset($config['copy_to']) ? $config['copy_to'] : NULL,
+      '#default_value' => isset($config['copy_to']) ? $config['copy_to'] : [],
     ];
 
     $form['index_phrases'] = [
@@ -76,6 +80,7 @@ class EsFieldEditForm extends FormBase {
       '#title' => $this->t('Index phrases'),
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/index-phrases.html'),
       '#defaulr_value' => isset($config['index_phrases']) ? $config['index_phrases'] : FALSE,
+      '#access' => $this->isFulltext(),
     ];
 
     $form['index_prefixes'] = [
@@ -83,19 +88,21 @@ class EsFieldEditForm extends FormBase {
       '#title' => $this->t('Index prefixes'),
       '#open' => TRUE,
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/index-prefixes.html'),
+      '#access' => $this->isFulltext(),
+      '#tree' => TRUE,
       'min_chars' => [
         '#type' => 'number',
         '#title' => $this->t('Min chars'),
-        '#defaulr_value' => isset($config['index_prefixes']['min_chars']) ? $config['index_prefixes']['min_chars'] : 2,
+        '#default_value' => isset($config['index_prefixes']['min_chars']) ? $config['index_prefixes']['min_chars'] : 2,
         '#min' => 0,
       ],
       'max_chars' => [
         '#type' => 'number',
         '#title' => $this->t('Max chars'),
-        '#defaulr_value' => isset($config['index_prefixes']['min_chars']) ? $config['index_prefixes']['min_chars'] : 5,
+        '#default_value' => isset($config['index_prefixes']['max_chars']) ? $config['index_prefixes']['max_chars'] : 5,
         '#min' => 0,
         '#max' => 20,
-      ]
+      ],
     ];
 
     $form['similarity'] = [
@@ -107,12 +114,13 @@ class EsFieldEditForm extends FormBase {
         'boolean' => 'boolean',
       ],
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/similarity.html'),
-      '#defaulr_value' => isset($config['similarity']) ? $config['similarity'] : 'BM25',
+      '#default_value' => isset($config['similarity']) ? $config['similarity'] : 'BM25',
+      '#access' => $this->isFulltext(),
     ];
 
     $form['term_vector'] = [
       '#type' => 'select',
-      '#title' => $this->t('Similarity'),
+      '#title' => $this->t('Term vector'),
       '#options' => [
         'no' => 'no',
         'yes' => 'yes',
@@ -123,7 +131,7 @@ class EsFieldEditForm extends FormBase {
         'with_positions_offsets_payloads' => 'with_positions_offsets_payloads',
       ],
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/term-vector.html'),
-      '#defaulr_value' => isset($config['term_vector']) ? $config['term_vector'] : 'no',
+      '#default_value' => isset($config['term_vector']) ? $config['term_vector'] : 'no',
     ];
 
     $form['submit'] = [
@@ -141,10 +149,22 @@ class EsFieldEditForm extends FormBase {
    * @inheritDoc
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
+    $fields = $this->index->getFields();
+    $config = $this->field->getConfiguration();
+    $config = isset($config['elasticsearch']) ? $config['elasticsearch'] : [];
 
-    $config = $field->getConfiguration();
-    $config['test'] = '1111';
-    $field->setConfiguration($config);
+    $config['boost'] = $form_state->getValue('boost', 1);
+    $config['copy_to'] = array_filter($form_state->getValue('copy_to', []));
+    $config['index_phrases'] = $form_state->getValue('index_phrases', FALSE);
+    $config['index_prefixes'] = $form_state->getValue('index_prefixes', [
+      'min_chars' => 2,
+      'max_chars' => 5,
+    ]);
+    $config['similarity'] = $form_state->getValue('similarity', 'BM25');
+    $config['term_vector'] = $form_state->getValue('term_vector', 'no');
+
+    $this->field->setConfiguration(['elasticsearch' => $config]);
+    $fields[$this->field->getFieldIdentifier()] = $this->field;
     $this->index->setFields($fields);
     $this->index->save();
 
@@ -163,8 +183,8 @@ class EsFieldEditForm extends FormBase {
     return $response;
   }
 
-  protected function getConfiguration() {
-
+  protected function isFulltext() {
+    return in_array($this->field->getFieldIdentifier(), $this->index->getFulltextFields());
   }
 
   /**

@@ -1,0 +1,143 @@
+<?php
+
+namespace Drupal\search_api_es\Utility\Converter;
+
+use Drupal\search_api\IndexInterface;
+
+class FieldMapping {
+
+  /**
+   * @var \Drupal\search_api\IndexInterface
+   */
+  protected $index;
+
+  /**
+   * @param \Drupal\search_api\IndexInterface $index
+   *
+   * @return static
+   */
+  public static function create(IndexInterface $index) {
+    return new static($index);
+  }
+
+  /**
+   * GenerateFieldMapping constructor.
+   *
+   * @param \Drupal\search_api\IndexInterface $index
+   */
+  public function __construct(IndexInterface $index) {
+    $this->index = $index;
+  }
+
+  public function get() {
+    return [
+      '_source' => [
+        'enabled' => TRUE,
+      ],
+      'properties' => $this->properties(),
+    ];
+  }
+
+  /**
+   * @return array
+   */
+  protected function properties(): array {
+    // Add language.
+    $properties = [
+      '_language' => [
+        'type' => $this->associateTypes()['string'],
+        'fields' => [
+          'mlt' => [
+            "type" => "text",
+            "analyzer" => "keyword",
+            'term_vector' => 'yes',
+          ],
+        ],
+      ],
+    ];
+    $fulltext_fields = $this->index->getFulltextFields();
+    $analyzers = $this->enabledAnalyzers();
+    foreach ($this->index->getFields() as $field_name => $field) {
+      $config = $field->getConfiguration();
+      $config = isset($config['elasticsearch']) ? $config['elasticsearch'] : [];
+
+      // Add type
+      $properties[$field_name]['type'] = $this->fieldType($field->getType());
+      // Add boost.
+      $properties[$field_name]['boost'] = isset($config['boot']) ? $config['boot'] : 1;
+
+      // Special options for fulltext fields.
+      if (in_array($field_name, $fulltext_fields)) {
+        // Add support analizer fields.
+        foreach ($analyzers as $enable_analyzer) {
+          $properties[$field_name]['fields'][$enable_analyzer] = [
+            'type' => $this->fieldType($field->getType()),
+            'analyzer' => $enable_analyzer,
+          ];
+        }
+
+        // Add index_phrases.
+        $properties[$field_name]['index_phrases'] = isset($config['index_phrases']) ? (bool) $config['index_phrases'] : FALSE;
+
+        // Add index_prefixes.
+        $properties[$field_name]['index_prefixes'] = isset($config['index_prefixes']) ? $config['index_prefixes'] : [
+          'min_chars' => 2,
+          'max_chars' => 5,
+        ];
+
+        // Add index_phrases.
+        $properties[$field_name]['similarity'] = isset($config['similarity']) ? $config['similarity'] : 'BM25';
+      }
+
+      // Add mlt support.
+      if (isset($config['term_vector']) && $config['term_vector'] != 'no') {
+        $properties[$field_name]['fields']['mlt'] = [
+          "type" => "text",
+          "analyzer" => "keyword",
+          'term_vector' => $config['term_vector'],
+        ];
+      }
+      if (isset($config['copy_to']) && !empty($config['copy_to'])) {
+        $properties[$field_name]['copy_to'] = $config['copy_to'];
+      }
+    }
+
+    return $properties;
+  }
+
+  /**
+   * Returns enabled analyzers from index.
+   *
+   * @return array
+   */
+  protected function enabledAnalyzers() {
+    return $this->index->getThirdPartySetting('search_api_es', 'es_analyzer', []);
+  }
+
+  /**
+   * Converting search_api base field type to elasticsearch field.
+   *
+   * @param string $source
+   *
+   * @return mixed|string
+   */
+  public function fieldType(string $source) {
+    $assoc = $this->associateTypes();
+
+    return isset($assoc[$source]) ? $assoc[$source] : $source;
+  }
+
+  /**
+   * Returns associate field types.
+   *
+   * @return array
+   */
+  public function associateTypes() {
+    return [
+      'string' => 'keyword',
+      'text' => 'text',
+      'decimal' => 'double',
+    ];
+  }
+
+}

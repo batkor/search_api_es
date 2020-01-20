@@ -14,6 +14,7 @@ use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Converter\ConditionConverter;
+use Drupal\search_api_es\Utility\Converter\FieldMapping;
 use Drupal\search_api_es\Utility\Converter\FieldTypeConverter;
 use Drupal\search_api_es\Utility\Converter\FullTextConverter;
 use Drupal\search_api_es\Utility\Converter\MltConverter;
@@ -121,48 +122,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     // Create new index. Add field mappings and settings.
     $params = $this->connector->buildParams($index);
     // Add base mapping settings.
-    $params['body']['mappings'] = [
-      '_source' => [
-        'enabled' => TRUE,
-      ],
-      'properties' => [
-        '_language' => [
-          'type' => FieldTypeConverter::associateTypes()['string'],
-          'fields' => [
-            'mlt' => [
-              "type" => "text",
-              "analyzer" => "keyword",
-              'term_vector' => 'yes',
-            ],
-          ],
-        ],
-      ],
-    ];
-
-    // Add mappings for every field.
-    $fulltext_fields = $index->getFulltextFields();
-    $enable_analyzers = $index->getThirdPartySetting('search_api_es', 'es_analyzer', []);
-    foreach ($index->getFields() as $field_name => $field) {
-      $params['body']['mappings']['properties'][$field_name] = [
-        'type' => FieldTypeConverter::type($field->getType()),
-      ];
-      $fields = [
-        'mlt' => [
-          "type" => "text",
-          "analyzer" => "keyword",
-          'term_vector' => 'yes',
-        ]
-      ];
-      if (in_array($field_name, $fulltext_fields)) {
-        foreach ($enable_analyzers as $enable_analyzer) {
-          $fields[$enable_analyzer] = [
-            'type' => FieldTypeConverter::type($field->getType()),
-            'analyzer' => $enable_analyzer,
-          ];
-        }
-      }
-      $params['body']['mappings']['properties'][$field_name]['fields'] = $fields;
-    }
+    $params['body']['mappings'] = FieldMapping::create($index)->get();
 
     try {
       $client->indices()->create($params);
@@ -286,9 +246,11 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     ];
 
     if ($mlt_options = $query->getOption('search_api_mlt')) {
-      $params['body']['query']['bool']['must']['more_like_this'] = MltConverter::create($mlt_options)->get();
+      $params['body']['query']['bool']['must'][] = [
+        'more_like_this' => MltConverter::create($mlt_options)->get(),
+      ];
     }
-    vd($params['body']['query']['bool']);
+
     // Search in elasticsearch.
     $hits = [];
     try {

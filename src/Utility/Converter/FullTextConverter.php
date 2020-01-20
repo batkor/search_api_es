@@ -104,11 +104,13 @@ class FullTextConverter {
   protected function multiMatch($phrase = FALSE) {
     $output = [
       $this->queryType() => [
-        'multi_match' => [
-          'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
-          'fields' => $this->fields,
-          'type' => $phrase ? 'phrase_prefix' : 'best_fields',
-        ],
+        [
+          'multi_match' => [
+            'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
+            'fields' => $this->fields,
+            'type' => $phrase ? 'phrase_prefix' : 'best_fields',
+          ],
+        ]
       ],
     ];
 
@@ -123,11 +125,13 @@ class FullTextConverter {
   protected function simpleQueryString() {
     return [
       $this->queryType() => [
-        'simple_query_string' => [
-          'query' => implode('*|', $this->keys),
-          'fields' => $this->fields,
-          'minimum_should_match' => '50%',
-        ],
+        [
+          'simple_query_string' => [
+            'query' => implode('*', $this->keys),
+            'fields' => $this->fields,
+            'minimum_should_match' => '50%',
+          ],
+        ]
       ],
     ];
   }
