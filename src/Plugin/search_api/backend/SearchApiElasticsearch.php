@@ -151,7 +151,6 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $client = $this->connector->getClient($this->configuration['server_url']);
     foreach ($items as $id => $item) {
       $hit = [];
-      $item_fields = $item->getFields();
       $params['body'][] = [
         'index' => [
           '_index' => $index->id(),
@@ -159,8 +158,17 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
         ],
       ];
       $hit['_language'] = $item->getLanguage();
+      $item_fields = $item->getFields();
       foreach ($item_fields as $field_name => $item_field) {
         foreach ($item_field->getValues() as $value) {
+          if ($value instanceof TextValue) {
+            foreach ($value->getTokens() as $token) {
+              vd(preg_replace('/(\w{3,})/', '$1|' . $token->getBoost(),
+                preg_replace('/\W+/', ' ', $token->getText())
+              ));
+            }
+            vd($item_field);
+          }
           $hit[$field_name][] = $value instanceof TextValue ? $value->getText() : $value;
         }
       }
@@ -244,7 +252,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           + ConditionConverter::convertGroup($query->getConditionGroup()),
       ],
     ];
-
+    //vd($params['body']['query']);
     if ($mlt_options = $query->getOption('search_api_mlt')) {
       $params['body']['query']['bool']['must'][] = [
         'more_like_this' => MltConverter::create($mlt_options)->get(),

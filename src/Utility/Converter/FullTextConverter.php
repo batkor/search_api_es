@@ -81,11 +81,12 @@ class FullTextConverter {
 
     switch ($this->parse_mode_id) {
       case 'direct':
-        return $this->multiMatch();
       case 'terms':
-        return $this->simpleQueryString();
+        return $this->multiMatch();
       case 'phrase':
         return $this->multiMatch(TRUE);
+      case 'simple_query_string':
+        return $this->simpleQueryString();
       default:
         throw new SearchApiException(sprintf('Parse mode %s requires fields.', $this->parse_mode_id));
     }
@@ -108,6 +109,8 @@ class FullTextConverter {
           'multi_match' => [
             'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
             'fields' => $this->fields,
+            'operator' => $this->conjunction,
+            'fuzziness' => 'AUTO',
             'type' => $phrase ? 'phrase_prefix' : 'best_fields',
           ],
         ]
@@ -127,7 +130,7 @@ class FullTextConverter {
       $this->queryType() => [
         [
           'simple_query_string' => [
-            'query' => implode('*', $this->keys),
+            'query' => $this->keys,
             'fields' => $this->fields,
             'minimum_should_match' => '50%',
           ],

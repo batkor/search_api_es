@@ -103,7 +103,7 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
         '#type' => 'link',
         '#title' => t('Config'),
         '#url' => Url::fromRoute('search_api_es.edit_field_config', [
-          'index_id' => $form_state->getFormObject()->getEntity()->id(),
+          'search_api_index' => $form_state->getFormObject()->getEntity()->id(),
           'field_id' => $field_id,
         ]),
         '#attributes' => array(

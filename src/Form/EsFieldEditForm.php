@@ -8,13 +8,13 @@ use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
-use Drupal\search_api\Entity\Index;
 use Drupal\search_api\Item\FieldInterface;
+use Drupal\search_api\UnsavedConfigurationInterface;
 
 class EsFieldEditForm extends FormBase {
 
   /**
-   * @var Index
+   * @var UnsavedConfigurationInterface
    */
   protected $index;
 
@@ -33,16 +33,11 @@ class EsFieldEditForm extends FormBase {
   /**
    * @inheritDoc
    */
-  public function buildForm(array $form, FormStateInterface $form_state, $index_id = NULL, $field_id = NULL) {
-
-    $this->index = Index::load($index_id);
-    if (!$this->index instanceof Index) {
-      $form['warning'] = ['#markup' => $this->t('Index @index_id not found', ['@index' => $index_id])];
-
-      return $form;
-    }
+  public function buildForm(array $form, FormStateInterface $form_state, UnsavedConfigurationInterface $search_api_index = NULL, $field_id = NULL) {
+    $this->index = $search_api_index;
 
     $fields = $this->index->getFields();
+
     $this->field = isset($fields[$field_id]) ? $fields[$field_id] : NULL;
     if (!$this->field instanceof FieldInterface) {
       $form['warning'] = ['#markup' => $this->t('Field @field_id not found', ['@field_id' => $field_id])];
@@ -51,6 +46,7 @@ class EsFieldEditForm extends FormBase {
     }
 
     $config = $this->field->getConfiguration();
+    $config = isset($config['search_api_es']) ? $config['search_api_es'] : [];
     // @todo Use individual analyzer or global?
     //$form['analyzer'] = [
     //  '#type' => 'checkboxes',
@@ -62,7 +58,8 @@ class EsFieldEditForm extends FormBase {
       '#type' => 'number',
       '#title' => $this->t('Boost'),
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/mapping-boost.html'),
-      '#default_value' => isset($config['boost']) ? $config['boost'] : 1,
+      '#default_value' => isset($config['boost']) ? $config['boost'] : 1.0,
+      '#step' => 0.1,
       '#min' => 0,
     ];
 
@@ -151,22 +148,21 @@ class EsFieldEditForm extends FormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $fields = $this->index->getFields();
     $config = $this->field->getConfiguration();
-    $config = isset($config['elasticsearch']) ? $config['elasticsearch'] : [];
 
-    $config['boost'] = $form_state->getValue('boost', 1);
-    $config['copy_to'] = array_filter($form_state->getValue('copy_to', []));
-    $config['index_phrases'] = $form_state->getValue('index_phrases', FALSE);
-    $config['index_prefixes'] = $form_state->getValue('index_prefixes', [
+    $config['search_api_es']['boost'] = $form_state->getValue('boost', 1);
+    $config['search_api_es']['copy_to'] = array_filter($form_state->getValue('copy_to', []));
+    $config['search_api_es']['index_phrases'] = $form_state->getValue('index_phrases', FALSE);
+    $config['search_api_es']['index_prefixes'] = $form_state->getValue('index_prefixes', [
       'min_chars' => 2,
       'max_chars' => 5,
     ]);
-    $config['similarity'] = $form_state->getValue('similarity', 'BM25');
-    $config['term_vector'] = $form_state->getValue('term_vector', 'no');
+    $config['search_api_es']['similarity'] = $form_state->getValue('similarity', 'BM25');
+    $config['search_api_es']['term_vector'] = $form_state->getValue('term_vector', 'no');
 
-    $this->field->setConfiguration(['elasticsearch' => $config]);
+    $this->field->setConfiguration($config);
     $fields[$this->field->getFieldIdentifier()] = $this->field;
     $this->index->setFields($fields);
-    $this->index->save();
+    $this->index->savePermanent();
 
     return $this->closeDialog();
   }
