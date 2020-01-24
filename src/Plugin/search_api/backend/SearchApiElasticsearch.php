@@ -161,14 +161,6 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $item_fields = $item->getFields();
       foreach ($item_fields as $field_name => $item_field) {
         foreach ($item_field->getValues() as $value) {
-          if ($value instanceof TextValue) {
-            foreach ($value->getTokens() as $token) {
-              vd(preg_replace('/(\w{3,})/', '$1|' . $token->getBoost(),
-                preg_replace('/\W+/', ' ', $token->getText())
-              ));
-            }
-            vd($item_field);
-          }
           $hit[$field_name][] = $value instanceof TextValue ? $value->getText() : $value;
         }
       }
