@@ -87,7 +87,6 @@ class FieldMapping {
 
         // Add index_phrases.
         $properties[$field_name]['similarity'] = isset($config['similarity']) ? $config['similarity'] : 'BM25';
-        //vd($this->fullTextMapping($field_name, $field->getType(), $config));
       }
 
       // Add mlt support.
@@ -130,44 +129,6 @@ class FieldMapping {
       'text' => 'text',
       'decimal' => 'double',
     ];
-  }
-
-  protected function fullTextMapping($field_name, $field_type, $field_config): array {
-    $output = [];
-    $analyzers = $this->enabledAnalyzers();
-    // Add support analyzer fields.
-    foreach ($analyzers as $enable_analyzer) {
-      $output['fields'][$enable_analyzer] = [
-        'type' => $this->fieldType($field_type),
-        'analyzer' => $enable_analyzer,
-      ];
-    }
-
-    // Add index_phrases.
-    $output['index_phrases'] = isset($field_config['index_phrases']) ? (bool) $field_config['index_phrases'] : FALSE;
-
-    // Add index_prefixes.
-    $output['index_prefixes'] = isset($field_config['index_prefixes']) ? $field_config['index_prefixes'] : [
-      'min_chars' => 2,
-      'max_chars' => 5,
-    ];
-
-    // Add index_phrases.
-    $output['similarity'] = isset($field_config['similarity']) ? $field_config['similarity'] : 'BM25';
-
-    // Add html filter mapping.
-    $html_filter = $this->index->getProcessor('html_filter')->getConfiguration();
-    if (!isset($html_filter)) {
-      return $output;
-
-    }
-    if (!in_array($field_name, $html_filter['fields'])) {
-      return $output;
-    }
-    //if ($html_filter['title']) {
-    //
-    //}
-    return $output;
   }
 
   /**
