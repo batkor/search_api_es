@@ -11,6 +11,7 @@ use Drupal\search_api\Annotation\SearchApiBackend;
 use Drupal\search_api\Backend\BackendPluginBase;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
+use Drupal\search_api\Plugin\search_api\data_type\value\TextValueInterface;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Converter\ConditionConverter;
@@ -161,6 +162,13 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $item_fields = $item->getFields();
       foreach ($item_fields as $field_name => $item_field) {
         foreach ($item_field->getValues() as $value) {
+          if ($value instanceof TextValueInterface) {
+            $tokens = $value->getTokens();
+            foreach ($tokens as $token) {
+              $token_field = FieldMapping::getTokenField($field_name, $token->getBoost());
+              $hit[$token_field][] = $token->getText();
+            }
+          }
           $hit[$field_name][] = $value instanceof TextValue ? $value->getText() : $value;
         }
       }

@@ -66,6 +66,21 @@ class FieldMapping {
       $properties[$field_name]['type'] = $this->fieldType($field->getType());
       // Add boost.
       $properties[$field_name]['boost'] = isset($config['boost']) ? (float) $config['boost'] : 1.0;
+
+      // Add mlt support.
+      if (isset($config['term_vector']) && $config['term_vector'] != 'no') {
+        $properties[$field_name]['fields']['mlt'] = [
+          "type" => "text",
+          "analyzer" => "keyword",
+          'term_vector' => $config['term_vector'],
+        ];
+      }
+
+      // Add copy to.
+      if (isset($config['copy_to']) && !empty($config['copy_to'])) {
+        $properties[$field_name]['copy_to'] = $config['copy_to'];
+      }
+
       // Special options for fulltext fields.
       if (in_array($field_name, $fulltext_fields)) {
         // Add support analizer fields.
@@ -87,20 +102,23 @@ class FieldMapping {
 
         // Add index_phrases.
         $properties[$field_name]['similarity'] = isset($config['similarity']) ? $config['similarity'] : 'BM25';
-        //vd($this->fullTextMapping($field_name, $field->getType(), $config));
+
+        $html_filter = $this->index->getProcessor('html_filter')->getConfiguration();
+        if (!isset($html_filter)) {
+           continue;
+        }
+        foreach ($html_filter['fields'] as $html_filter_field) {
+          foreach ($html_filter['tags'] as $boost) {
+            $convert_field = self::getTokenField($html_filter_field, $boost);
+            if (!isset($properties[$convert_field])) {
+              $properties[$convert_field] = $properties[$field_name];
+              $properties[$convert_field]['boost'] = (float) $boost;
+            }
+          }
+        }
+        
       }
 
-      // Add mlt support.
-      if (isset($config['term_vector']) && $config['term_vector'] != 'no') {
-        $properties[$field_name]['fields']['mlt'] = [
-          "type" => "text",
-          "analyzer" => "keyword",
-          'term_vector' => $config['term_vector'],
-        ];
-      }
-      if (isset($config['copy_to']) && !empty($config['copy_to'])) {
-        $properties[$field_name]['copy_to'] = $config['copy_to'];
-      }
     }
 
     return $properties;
@@ -130,6 +148,12 @@ class FieldMapping {
       'text' => 'text',
       'decimal' => 'double',
     ];
+  }
+
+  public static function getTokenField($field, $boost) {
+    $tag_str = preg_replace('@[^a-z0-9_.]+@', '_', $boost);
+
+    return "{$field}_{$tag_str}";
   }
 
   protected function fullTextMapping($field_name, $field_type, $field_config): array {
