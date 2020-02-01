@@ -12,6 +12,7 @@ use Drupal\search_api\Backend\BackendPluginBase;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Query\QueryInterface;
+use Drupal\search_api\SearchApiException;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Converter\ConditionConverter;
 use Drupal\search_api_es\Utility\Converter\FieldMapping;
@@ -244,11 +245,26 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           + ConditionConverter::convertGroup($query->getConditionGroup()),
       ],
     ];
-    //vd($params['body']['query']);
     if ($mlt_options = $query->getOption('search_api_mlt')) {
       $params['body']['query']['bool']['must'][] = [
         'more_like_this' => MltConverter::create($mlt_options)->get(),
       ];
+    }
+    vd($params['body']['query']);
+    // Add highlight configuration.
+    try {
+      $highlight_config = $query->getIndex()->getProcessor('highlight')->getConfiguration();
+      if (!empty($highlight_config['exclude_fields'])) {
+        foreach ($highlight_config['exclude_fields'] as $exclude_field) {
+          $params['body']['highlight']['fields'][$exclude_field] = [
+            'pre_tags' => $highlight_config['prefix'],
+            'post_tags' => $highlight_config['suffix'],
+            'fragment_size' => $highlight_config['excerpt_length'],
+          ];
+        }
+      }
+    }catch (SearchApiException $e) {
+      // Skip configuration if processor disable.
     }
 
     // Search in elasticsearch.
@@ -266,6 +282,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     // Add elsaticsearch result to Query.
+    vd($hits);
     foreach ($hits as $hit) {
       /** @var \Drupal\search_api\Utility\FieldsHelper $field_helper */
       $field_helper = \Drupal::service('search_api.fields_helper');
@@ -287,8 +304,20 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           $field->addValue($hit['_source'][$field->getFieldIdentifier()]);
         }
 
+        // Add highlight results.
+        if (isset($hit['highlight'][$field->getFieldIdentifier()])) {
+          // Add result if not empty.
+          if (!empty($hit['highlight'][$field->getFieldIdentifier()])) {
+            $excerpt = reset($hit['highlight'][$field->getFieldIdentifier()]);
+            $result_item->setExcerpt($excerpt);
+          }
+        }
+        // Set language.
+        $result_item->setLanguage($hit['_source']['_language']);
+
         $result_item->setField($field->getFieldIdentifier(), $field);
       }
+
       $results->addResultItem($result_item);
     }
 
