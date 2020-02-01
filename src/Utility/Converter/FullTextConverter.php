@@ -104,16 +104,24 @@ class FullTextConverter {
    */
   protected function multiMatch($phrase = FALSE) {
     $output = [
-      $this->queryType() => [
+      'should' => [
         [
           'multi_match' => [
             'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
             'fields' => $this->fields,
             'operator' => $this->conjunction,
+            'type' => $phrase ? 'phrase_prefix' : 'best_fields',
+          ],
+        ],
+        // Add fuzziness options.
+        [
+          'multi_match' => [
+            'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
+            'fields' => $this->fields,
             'fuzziness' => 'AUTO',
             'type' => $phrase ? 'phrase_prefix' : 'best_fields',
           ],
-        ]
+        ],
       ],
     ];
 
@@ -134,7 +142,7 @@ class FullTextConverter {
             'fields' => $this->fields,
             'minimum_should_match' => '50%',
           ],
-        ]
+        ],
       ],
     ];
   }
