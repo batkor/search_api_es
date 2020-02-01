@@ -21,7 +21,10 @@ class ConditionConverter {
     $output[$conjuction] = [];
     foreach ($conditionGroup->getConditions() as $condition) {
       if ($condition instanceof ConditionGroupInterface) {
-        $output[$conjuction][]['bool'] = self::convertGroup($condition);
+        $result = self::convertGroup($condition);
+        if (!empty($result)) {
+          $output[$conjuction][]['bool'] = $result;
+        }
         continue;
       }
       if (!$condition instanceof ConditionInterface) {
@@ -31,7 +34,7 @@ class ConditionConverter {
       $output[$conjuction] += self::convert($condition);
     }
 
-    return $output;
+    return empty($output[$conjuction]) ? [] : $output;
   }
 
   /**

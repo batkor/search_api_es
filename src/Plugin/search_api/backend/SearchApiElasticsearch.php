@@ -232,25 +232,23 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       }
     }
 
+    $query_parse_mode = $query->getParseMode()->getPluginId();
     $params['body'] = [
       'from' => $query->getOption('offset', 0),
       'size' => $query->getOption('limit', 10),
       'sort' => $query->getSorts(),
       'query' => [
-        'bool' => FullTextConverter::create(
-            $query->getKeys(),
-            $fulltext_fields,
-            $query->getParseMode()->getPluginId()
-          )->get()
+        'bool' => FullTextConverter::create($query->getKeys(), $fulltext_fields, $query_parse_mode)->get()
           + ConditionConverter::convertGroup($query->getConditionGroup()),
       ],
     ];
+
     if ($mlt_options = $query->getOption('search_api_mlt')) {
       $params['body']['query']['bool']['must'][] = [
         'more_like_this' => MltConverter::create($mlt_options)->get(),
       ];
     }
-    vd($params['body']['query']);
+    vd($params['body']);
     // Add highlight configuration.
     try {
       $highlight_config = $query->getIndex()->getProcessor('highlight')->getConfiguration();
@@ -263,7 +261,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           ];
         }
       }
-    }catch (SearchApiException $e) {
+    } catch (SearchApiException $e) {
       // Skip configuration if processor disable.
     }
 
