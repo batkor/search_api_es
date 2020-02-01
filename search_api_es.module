@@ -84,7 +84,7 @@ function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterfa
  */
 function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInterface $form_state, $form_id) {
   foreach ($form as &$element) {
-    // Skip if element not array or kot exist "#theme" key.
+    // Skip if element not array or not exist "#theme" key.
     if (!is_array($element) || !isset($element['#theme'])) {
       continue;
     }
@@ -99,6 +99,13 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
     }
 
     foreach ($element['fields'] as $field_id => &$row) {
+      // Add comment for boost column.
+      foreach ($row as $key => &$column) {
+        if ($key == 'boost') {
+          $column['#description'] = t('Please use "config"');
+        }
+      }
+
       $row['elastic_config'] = [
         '#type' => 'link',
         '#title' => t('Config'),
