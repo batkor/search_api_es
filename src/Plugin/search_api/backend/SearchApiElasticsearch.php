@@ -19,6 +19,7 @@ use Drupal\search_api_es\Utility\Converter\FieldMapping;
 use Drupal\search_api_es\Utility\Converter\FieldTypeConverter;
 use Drupal\search_api_es\Utility\Converter\FullTextConverter;
 use Drupal\search_api_es\Utility\Converter\MltConverter;
+use Drupal\search_api_es\Utility\Converter\QueryConverter;
 use Elasticsearch\Common\Exceptions\ElasticsearchException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -158,7 +159,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           '_id' => $id,
         ],
       ];
-      $hit['_language'] = $item->getLanguage();
+      $hit['search_api_language'] = $item->getLanguage();
       $item_fields = $item->getFields();
       foreach ($item_fields as $field_name => $item_field) {
         foreach ($item_field->getValues() as $value) {
@@ -222,48 +223,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       return;
     }
 
-    $fulltext_fields = [];
-    if (is_array($query->getFulltextFields())) {
-      foreach ($query->getFulltextFields() as $fulltextField) {
-        $fulltext_fields[] = [
-          'name' => $fulltextField,
-          'boost' => $query->getIndex()->getField($fulltextField)->getBoost(),
-        ];
-      }
-    }
-
-    $query_parse_mode = $query->getParseMode()->getPluginId();
-    $params['body'] = [
-      'from' => $query->getOption('offset', 0),
-      'size' => $query->getOption('limit', 10),
-      'sort' => $query->getSorts(),
-      'query' => [
-        'bool' => FullTextConverter::create($query->getKeys(), $fulltext_fields, $query_parse_mode)->get()
-          + ConditionConverter::convertGroup($query->getConditionGroup()),
-      ],
-    ];
-
-    if ($mlt_options = $query->getOption('search_api_mlt')) {
-      $params['body']['query']['bool']['must'][] = [
-        'more_like_this' => MltConverter::create($mlt_options)->get(),
-      ];
-    }
-    vd($params['body']);
-    // Add highlight configuration.
-    try {
-      $highlight_config = $query->getIndex()->getProcessor('highlight')->getConfiguration();
-      if (!empty($highlight_config['exclude_fields'])) {
-        foreach ($highlight_config['exclude_fields'] as $exclude_field) {
-          $params['body']['highlight']['fields'][$exclude_field] = [
-            'pre_tags' => $highlight_config['prefix'],
-            'post_tags' => $highlight_config['suffix'],
-            'fragment_size' => $highlight_config['excerpt_length'],
-          ];
-        }
-      }
-    } catch (SearchApiException $e) {
-      // Skip configuration if processor disable.
-    }
+    $params['body'] = QueryConverter::create($query)->toArray();
 
     // Search in elasticsearch.
     $hits = [];
@@ -279,8 +239,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $this->logger->error($e);
     }
 
-    // Add elsaticsearch result to Query.
-    vd($hits);
+    // Add elsaticsearch result to Query result.
     foreach ($hits as $hit) {
       /** @var \Drupal\search_api\Utility\FieldsHelper $field_helper */
       $field_helper = \Drupal::service('search_api.fields_helper');
@@ -311,7 +270,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
           }
         }
         // Set language.
-        $result_item->setLanguage($hit['_source']['_language']);
+        $result_item->setLanguage($hit['_source']['search_api_language']);
 
         $result_item->setField($field->getFieldIdentifier(), $field);
       }

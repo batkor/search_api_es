@@ -44,7 +44,7 @@ class FieldMapping {
   protected function properties(): array {
     // Add language.
     $properties = [
-      '_language' => [
+      'search_api_language' => [
         'type' => $this->associateTypes()['string'],
         'fields' => [
           'mlt' => [
