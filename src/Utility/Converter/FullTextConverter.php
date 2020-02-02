@@ -82,7 +82,7 @@ class FullTextConverter {
     switch ($this->parse_mode_id) {
       case 'direct':
       case 'terms':
-        return $this->multiMatch();
+        return $this->multiMatch(FALSE, TRUE);
       case 'phrase':
         return $this->multiMatch(TRUE);
       case 'simple_query_string':
@@ -100,22 +100,34 @@ class FullTextConverter {
    *
    * @param bool $phrase
    *
+   * @param bool $fuzziness
+   *
    * @return array
    */
-  protected function multiMatch($phrase = FALSE) {
+  protected function multiMatch($phrase = FALSE, $fuzziness = FALSE) {
     $output = [
-      $this->queryType() => [
+      'should' => [
         [
           'multi_match' => [
             'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
-            'fields' => $this->fields,
+            'fields' => $phrase ? [] : $this->fields,
             'operator' => $this->conjunction,
-            'fuzziness' => 'AUTO',
             'type' => $phrase ? 'phrase_prefix' : 'best_fields',
           ],
-        ]
+        ],
       ],
     ];
+    // Add fuzziness options.
+    if ($fuzziness) {
+      $output['should'][] = [
+        'multi_match' => [
+          'query' => is_array($this->keys) ? implode(' ', $this->keys) : $this->keys,
+          'fields' => $phrase ? [] : $this->fields,
+          'fuzziness' => 'AUTO',
+          'type' => $phrase ? 'phrase_prefix' : 'best_fields',
+        ],
+      ];
+    }
 
     return $output;
   }
@@ -134,7 +146,7 @@ class FullTextConverter {
             'fields' => $this->fields,
             'minimum_should_match' => '50%',
           ],
-        ]
+        ],
       ],
     ];
   }
