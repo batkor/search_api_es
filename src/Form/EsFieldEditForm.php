@@ -47,12 +47,6 @@ class EsFieldEditForm extends FormBase {
 
     $config = $this->field->getConfiguration();
     $config = isset($config['search_api_es']) ? $config['search_api_es'] : [];
-    // @todo Use individual analyzer or global?
-    //$form['analyzer'] = [
-    //  '#type' => 'checkboxes',
-    //  '#title' => t('Available analyzers'),
-    //  '#access' => $this->isFulltext(),
-    //];
 
     $form['boost'] = [
       '#type' => 'number',
@@ -63,13 +57,20 @@ class EsFieldEditForm extends FormBase {
       '#min' => 0,
     ];
 
+    $form['spellcheck'] = [
+      '#type' => 'checkbox',
+      '#title' => t('Use spell check'),
+      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/search-suggesters.html'),
+      '#default_value' => isset($config['spellcheck']) ? $config['spellcheck'] : FALSE,
+    ];
+
     $form['copy_to'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Copy to'),
       '#options' => array_keys($this->index->getFields()),
       '#empty_option' => $this->t('- None -'),
       '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/copy-to.html'),
-      '#default_value' => isset($config['copy_to']) ? $config['copy_to'] : [],
+      '#default_value' => isset($config['copy_to']) ? $config['copy_to'] : FALSE,
     ];
 
     $form['index_phrases'] = [
@@ -115,6 +116,7 @@ class EsFieldEditForm extends FormBase {
       '#access' => $this->isFulltext(),
     ];
 
+    $path = 'https://www.elastic.co/guide/en/elasticsearch/reference/current/term-vector.html';
     $form['term_vector'] = [
       '#type' => 'select',
       '#title' => $this->t('Term vector'),
@@ -127,7 +129,7 @@ class EsFieldEditForm extends FormBase {
         'with_positions_payloads' => 'with_positions_payloads',
         'with_positions_offsets_payloads' => 'with_positions_offsets_payloads',
       ],
-      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/term-vector.html'),
+      '#description' => $this->link($path, 'Add support MLT query'),
       '#default_value' => isset($config['term_vector']) ? $config['term_vector'] : 'no',
     ];
 
@@ -150,6 +152,7 @@ class EsFieldEditForm extends FormBase {
     $config = $this->field->getConfiguration();
 
     $config['search_api_es']['boost'] = $form_state->getValue('boost', 1);
+    $config['search_api_es']['suggestion'] = $form_state->getValue('suggestion', FALSE);
     $config['search_api_es']['copy_to'] = array_filter($form_state->getValue('copy_to', []));
     $config['search_api_es']['index_phrases'] = $form_state->getValue('index_phrases', FALSE);
     $config['search_api_es']['index_prefixes'] = $form_state->getValue('index_prefixes', [

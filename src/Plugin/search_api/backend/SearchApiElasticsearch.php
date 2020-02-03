@@ -237,7 +237,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $hits = [];
     try {
       $response = $client->search($params);
-      $results->setExtraData('searck_api_es_response', $response);
+      $results->setExtraData('search_api_es_response', $response);
       $results->setResultCount($response['hits']['total']['value']);
       $hits = $response['hits']['hits'];
     } catch (\Exception $e) {
@@ -340,7 +340,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   public function getSupportedFeatures() {
-    return ['search_api_mlt'];
+    return ['search_api_mlt', 'search_api_random_sort'];
   }
 
   /**
@@ -366,10 +366,6 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     ];
 
     return $info;
-  }
-
-  protected function extraxtResult(QueryInterface $query, $response) {
-
   }
 
 }

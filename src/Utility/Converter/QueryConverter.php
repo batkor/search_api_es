@@ -2,6 +2,8 @@
 
 namespace Drupal\search_api_es\Utility\Converter;
 
+use Drupal\Component\Datetime\Time;
+use Drupal\Component\Utility\NestedArray;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\SearchApiException;
 
@@ -37,9 +39,9 @@ class QueryConverter {
       ->setSort()
       ->setCondition()
       ->setFulltext()
+      ->setSpellCheck()
       ->setMLT()
       ->setHighlight();
-
   }
 
   /**
@@ -60,6 +62,45 @@ class QueryConverter {
    */
   public function toArray() {
     return $this->body;
+  }
+
+  protected function setSpellCheck() {
+    $options = $this->query->getOption('search_api_spellcheck');
+    // Skip if option not exist.
+    if (is_null($options)) {
+      return $this;
+    }
+    $keys = $this->query->getKeys();
+    if (is_array($keys)) {
+      unset($keys['#conjunction']);
+      unset($keys['#negation']);
+      $keys = implode(' ', $keys);
+    }
+
+    $html_filter_fields = $this->getHtmlFilterFields();
+    if (is_array($this->query->getFulltextFields())) {
+      foreach ($this->query->getFulltextFields() as $fulltextField) {
+        $field_name = in_array($fulltextField, $html_filter_fields) ? "{$fulltextField}_" : $fulltextField;
+        $suggest = [
+          'text' => $keys,
+          'phrase' => [
+            'field' => $field_name,
+            'size' => 1,
+            'max_errors' => isset($options['max_errors']) ? $options['max_errors'] : 3,
+            'direct_generator' => [
+              [
+                'field' => $field_name,
+                'min_word_length' => isset($options['min_word_length']) ? $options['min_word_length'] : 3,
+                'suggest_mode' => 'always',
+              ],
+            ],
+          ],
+        ];
+        $this->body['suggest']["search_api_spellcheck"] = $suggest;
+      }
+    }
+
+    return $this;
   }
 
   /**
@@ -111,20 +152,43 @@ class QueryConverter {
   protected function setFulltext() {
 
     $fulltext_fields = [];
+    $html_filter_fields = $this->getHtmlFilterFields();
     if (is_array($this->query->getFulltextFields())) {
       foreach ($this->query->getFulltextFields() as $fulltextField) {
         $fulltext_fields[] = [
-          'name' => $fulltextField,
+          // Add "_" suffix if field use in html_filter.
+          'name' => in_array($fulltextField, $html_filter_fields) ? "{$fulltextField}_" : $fulltextField,
           'boost' => $this->query->getIndex()->getField($fulltextField)->getBoost(),
         ];
       }
     }
 
     $query_parse_mode = $this->query->getParseMode()->getPluginId();
-    $result = FullTextConverter::create($this->query->getKeys(), $fulltext_fields, $query_parse_mode)->get();
+    $result = FullTextConverter::create()
+      ->setKeys($this->query->getKeys())
+      ->setParseMode($query_parse_mode)
+      ->setFields($fulltext_fields)
+      ->get();
     $this->addBool($result);
 
     return $this;
+  }
+
+  /**
+   * Returns enable fields form html_filter preprocessor.
+   *
+   * @return array
+   */
+  protected function getHtmlFilterFields() {
+    try {
+      $html_filter = $this->query->getIndex()->getProcessor('html_filter')->getConfiguration();
+
+      return isset($html_filter['fields']) ? $html_filter['fields'] : [];
+    } catch (SearchApiException $e) {
+      // Skip if "html_filter" processor disabled.
+    }
+
+    return [];
   }
 
   /**
@@ -145,7 +209,24 @@ class QueryConverter {
    * @return $this
    */
   protected function setSort() {
-    $this->body['sort'] = $this->query->getSorts();
+    $sorts = $this->query->getSorts();
+
+    if (array_key_exists('search_api_random', $sorts)) {
+      $this->addBool([
+        'should' => [
+          [
+            'function_score' => [
+              'query' => ['match_all' => (object) []],
+              'random_score' => (object) [],
+              'boost_mode' => 'multiply',
+            ],
+          ],
+        ],
+      ]);
+      unset($sorts['search_api_random']);
+    }
+
+    $this->body['sort'] = $sorts;
 
     return $this;
   }
@@ -180,13 +261,13 @@ class QueryConverter {
   protected function addBool(array $conditions) {
     // Merge if parameter array.
     if (isset($this->body['query']['bool']) && is_array($this->body['query']['bool'])) {
-      $this->body['query']['bool'] += $conditions;
-    }
+      $this->body['query']['bool'] = NestedArray::mergeDeep($this->body['query']['bool'], $conditions);
 
-    if (!empty($conditions)){
+      return;
+    }
+    if (!empty($conditions)) {
       $this->body['query']['bool'] = $conditions;
     }
-
   }
 
 }

@@ -157,3 +157,11 @@ function search_api_es_views_plugins_argument_alter(array &$plugins) {
   $plugins['search_api_more_like_this']['provider'] = 'search_api_es';
   $plugins['search_api_more_like_this']['class'] = 'Drupal\search_api_es\Plugin\views\argument\SearchApiEsMoreLikeThis';
 }
+
+///**
+// * Implements hook_views_plugins_filter_alter().
+// */
+//function search_api_es_views_plugins_filter_alter(array &$plugins) {
+//  $plugins['search_api_fulltext']['provider'] = 'search_api_es';
+//  $plugins['search_api_fulltext']['class'] = 'Drupal\search_api_es\Plugin\views\filter\SearchApiEsFulltext';
+//}

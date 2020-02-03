@@ -3,6 +3,7 @@
 namespace Drupal\search_api_es\Utility\Converter;
 
 use Drupal\search_api\IndexInterface;
+use Drupal\search_api\SearchApiException;
 
 class FieldMapping {
 
@@ -67,6 +68,12 @@ class FieldMapping {
       // Add boost.
       $properties[$field_name]['boost'] = isset($config['boost']) ? (float) $config['boost'] : 1.0;
 
+      // Add suggestion.
+      if (isset($config['suggestion']) && $config['suggestion']) {
+        $properties[$field_name]['fields']['suggestion'] = [
+          "type" => "completion",
+        ];
+      }
       // Add mlt support.
       if (isset($config['term_vector']) && $config['term_vector'] != 'no') {
         $properties[$field_name]['fields']['mlt'] = [
@@ -103,22 +110,39 @@ class FieldMapping {
         // Add index_phrases.
         $properties[$field_name]['similarity'] = isset($config['similarity']) ? $config['similarity'] : 'BM25';
 
-        $html_filter = $this->index->getProcessor('html_filter')->getConfiguration();
-        if (!isset($html_filter)) {
-           continue;
-        }
-        foreach ($html_filter['fields'] as $html_filter_field) {
+      }
+    }
+
+    // Add boost html tags.
+    try {
+      $html_filter = $this->index->getProcessor('html_filter')->getConfiguration();
+      if ($html_filter) {
+        foreach ($html_filter['fields'] as $field_name) {
+          // Skip if field not found.
+          if (!array_key_exists($field_name, $properties)) {
+            continue;
+          }
+
+          // Add default boost 1.
+          $properties["{$field_name}_1"] = $properties[$field_name];
+          $properties["{$field_name}_1"]['boost'] = 1.0;
+          // Add second boost values
           foreach ($html_filter['tags'] as $boost) {
-            $convert_field = self::getTokenField($html_filter_field, $boost);
+            $convert_field = self::getTokenField($field_name, $boost);
             if (!isset($properties[$convert_field])) {
               $properties[$convert_field] = $properties[$field_name];
               $properties[$convert_field]['boost'] = (float) $boost;
             }
           }
+          // Disable index for source field.
+          $properties[$field_name]['index'] = FALSE;
+          // Remove "index_prefixes"
+          unset($properties[$field_name]['index_prefixes']);
         }
 
       }
-
+    } catch (SearchApiException $e) {
+      // Skip if "html_filter" processor disabled.
     }
 
     return $properties;

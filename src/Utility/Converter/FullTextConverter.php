@@ -25,7 +25,7 @@ class FullTextConverter {
    *
    * @var string
    */
-  protected $parse_mode_id;
+  protected $parse_mode_id = 'direct';
 
   /**
    * This conjunction.
@@ -41,14 +41,19 @@ class FullTextConverter {
    */
   protected $negation = FALSE;
 
+  public static function create() {
+    return new static();
+  }
+
   /**
-   * FullTextConverter constructor.
+   * Set search keys, conjunction and negation values.
    *
-   * @param array|string|null $keys
-   * @param $fields
-   * @param string $parse_mode_id
+   * @param $keys
+   *
+   * @return $this
    */
-  public function __construct($keys, $fields, string $parse_mode_id = 'direct') {
+  public function setKeys($keys) {
+
     if (isset($keys['#conjunction'])) {
       $this->conjunction = $keys['#conjunction'];
       unset($keys['#conjunction']);
@@ -58,14 +63,44 @@ class FullTextConverter {
       $this->negation = $this->keys['#negation'];
       unset($keys['#negation']);
     }
-
     $this->keys = $keys;
-    $this->convertFields($fields);
-    $this->parse_mode_id = $parse_mode_id;
+
+    return $this;
   }
 
-  public static function create($keys, $fields, string $parse_mode_id = 'direct') {
-    return new static($keys, $fields, $parse_mode_id);
+  /**
+   * Set search field after convert.
+   *
+   * @param array $fields
+   *
+   * @return \Drupal\search_api_es\Utility\Converter\FullTextConverter
+   *
+   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-boost
+   */
+  public function setFields(array $fields) {
+    foreach ($fields as $field) {
+      if (is_string($field)) {
+        $this->fields[] = "$field*";
+      }
+      if (isset($field['name'])) {
+        $this->fields[] = isset($field['boost']) ? "{$field['name']}*^{$field['boost']}" : "{$field['name']}*";
+      }
+    }
+
+    return $this;
+  }
+
+  /**
+   * Set search parse mode.
+   *
+   * @param $parse_mode_id
+   *
+   * @return $this
+   */
+  public function setParseMode($parse_mode_id) {
+    $this->parse_mode_id = $parse_mode_id;
+
+    return $this;
   }
 
   /**
@@ -181,22 +216,6 @@ class FullTextConverter {
    */
   protected function queryType() {
     return $this->negation ? 'must_not' : 'must';
-  }
-
-  /**
-   * Set search field after convert.
-   *
-   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-boost
-   */
-  protected function convertFields(array $fields) {
-    foreach ($fields as $field) {
-      if (is_string($field)) {
-        $this->fields[] = "$field*";
-      }
-      if (isset($field['name'])) {
-        $this->fields[] = isset($field['boost']) ? "{$field['name']}*^{$field['boost']}" : "{$field['name']}*";
-      }
-    }
   }
 
 }
