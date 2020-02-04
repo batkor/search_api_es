@@ -24,6 +24,13 @@ class QueryConverter {
   protected $query;
 
   /**
+   * This "html_filter" configuration.
+   *
+   * @var array
+   */
+  protected $html_filter_config = [];
+
+  /**
    * QueryConverter constructor.
    *
    * @param \Drupal\search_api\Query\QueryInterface $query
@@ -32,6 +39,12 @@ class QueryConverter {
    */
   public function __construct(QueryInterface $query) {
     $this->query = $query;
+
+    try {
+      $this->html_filter_config = $query->getIndex()->getProcessor('html_filter')->getConfiguration();
+    } catch (SearchApiException $e) {
+      // Skip if "html_filter" processor disabled.
+    }
 
     $this
       ->setOffset()
@@ -64,6 +77,11 @@ class QueryConverter {
     return $this->body;
   }
 
+  /**
+   * Add spellCheck parameters.
+   *
+   * @return $this
+   */
   protected function setSpellCheck() {
     $options = $this->query->getOption('search_api_spellcheck');
     // Skip if option not exist.
@@ -77,27 +95,40 @@ class QueryConverter {
       $keys = implode(' ', $keys);
     }
 
+    $suggest_fields = [];
     $html_filter_fields = $this->getHtmlFilterFields();
     if (is_array($this->query->getFulltextFields())) {
       foreach ($this->query->getFulltextFields() as $fulltextField) {
-        $field_name = in_array($fulltextField, $html_filter_fields) ? "{$fulltextField}_" : $fulltextField;
-        $suggest = [
-          'text' => $keys,
-          'phrase' => [
-            'field' => $field_name,
-            'size' => 1,
-            'max_errors' => isset($options['max_errors']) ? $options['max_errors'] : 3,
-            'direct_generator' => [
-              [
-                'field' => $field_name,
-                'min_word_length' => isset($options['min_word_length']) ? $options['min_word_length'] : 3,
-                'suggest_mode' => 'always',
-              ],
+        // Add raw field name if field not used in HTML-filter.
+        if (!in_array($fulltextField, $html_filter_fields)) {
+          $suggest_fields[] = $fulltextField;
+          continue;
+        }
+
+        foreach ($this->getHtmlFilterTags() as $boost) {
+          $suggest_fields[] = $fulltextField . '_' . $boost;
+        }
+      }
+    }
+
+    foreach ($suggest_fields as $suggest_field) {
+      $suggest_key = 'search_api_spellcheck_' . $suggest_field;
+      $suggest = [
+        'text' => $keys,
+        'phrase' => [
+          'field' => $suggest_field,
+          'size' => 1,
+          'max_errors' => isset($options['max_errors']) ? $options['max_errors'] : 3,
+          'direct_generator' => [
+            [
+              'field' => $suggest_field,
+              'min_word_length' => isset($options['min_word_length']) ? $options['min_word_length'] : 3,
+              'suggest_mode' => 'always',
             ],
           ],
-        ];
-        $this->body['suggest']["search_api_spellcheck"] = $suggest;
-      }
+        ],
+      ];
+      $this->body['suggest'][$suggest_key] = $suggest;
     }
 
     return $this;
@@ -175,20 +206,21 @@ class QueryConverter {
   }
 
   /**
-   * Returns enable fields form html_filter preprocessor.
+   * Returns fields form "html_filter" preprocessor.
    *
    * @return array
    */
   protected function getHtmlFilterFields() {
-    try {
-      $html_filter = $this->query->getIndex()->getProcessor('html_filter')->getConfiguration();
+    return isset($this->html_filter_config['fields']) ? $this->html_filter_config['fields'] : [];
+  }
 
-      return isset($html_filter['fields']) ? $html_filter['fields'] : [];
-    } catch (SearchApiException $e) {
-      // Skip if "html_filter" processor disabled.
-    }
-
-    return [];
+  /**
+   * Returns tags form "html_filter" preprocessor.
+   *
+   * @return array
+   */
+  protected function getHtmlFilterTags() {
+    return isset($this->html_filter_config['tags']) ? $this->html_filter_config['tags'] : [];
   }
 
   /**

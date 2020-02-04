@@ -232,7 +232,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $params['body'] = QueryConverter::create($query)->toArray();
-
+vd($params['body']);
     // Search in elasticsearch.
     $hits = [];
     try {

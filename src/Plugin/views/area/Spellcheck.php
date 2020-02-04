@@ -9,6 +9,7 @@ use Drupal\Core\Routing\CurrentRouteMatch;
 use Drupal\Core\Routing\RouteMatch;
 use Drupal\Core\Url;
 use Drupal\search_api\Plugin\views\filter\SearchApiFulltext;
+use Drupal\search_api\Plugin\views\query\SearchApiQuery;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\views\Plugin\views\area\AreaPluginBase;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -112,6 +113,12 @@ class Spellcheck extends AreaPluginBase {
    * @inheritDoc
    */
   public function render($empty = FALSE) {
+
+    // Skip if query not instance SearchApiQuery.
+    if (!$this->query instanceof SearchApiQuery) {
+      return [];
+    }
+
     $query = $this->query->getSearchApiQuery();
 
     // Skip if query not exist.
