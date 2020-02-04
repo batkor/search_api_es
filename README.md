@@ -15,10 +15,10 @@ Support
    Use **Did you mean**  views area plugin. Worked for `fulltext` type fields
 
 **Processor**
-2. Highlight.
+1. Highlight.
 
    Enable processor and add **Excerpt** views field.
 
-3. HTML-filter preprocess.
+2. HTML-filter preprocess.
 
    Enable processor.
