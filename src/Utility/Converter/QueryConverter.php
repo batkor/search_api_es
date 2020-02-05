@@ -34,8 +34,6 @@ class QueryConverter {
    * QueryConverter constructor.
    *
    * @param \Drupal\search_api\Query\QueryInterface $query
-   *
-   * @throws \Drupal\search_api\SearchApiException
    */
   public function __construct(QueryInterface $query) {
     $this->query = $query;
@@ -46,23 +44,12 @@ class QueryConverter {
       // Skip if "html_filter" processor disabled.
     }
 
-    $this
-      ->setOffset()
-      ->setLimit()
-      ->setSort()
-      ->setCondition()
-      ->setFulltext()
-      ->setSpellCheck()
-      ->setMLT()
-      ->setHighlight();
   }
 
   /**
    * @param \Drupal\search_api\Query\QueryInterface $query
    *
    * @return static
-   *
-   * @throws \Drupal\search_api\SearchApiException
    */
   public static function create(QueryInterface $query) {
     return new static($query);
@@ -72,9 +59,74 @@ class QueryConverter {
    * Returns convert data.
    *
    * @return array
+   *
+   * @throws \Drupal\search_api\SearchApiException
    */
   public function toArray() {
+    $this
+      ->setOffset()
+      ->setLimit()
+      ->setSort()
+      ->setCondition()
+      ->setFulltext()
+      ->setSpellCheck()
+      ->setMLT()
+      ->setHighlight();
+
     return $this->body;
+  }
+
+  /**
+   * Returns suggest parameters.
+   *
+   * @param $prefix
+   * @param $keys
+   * @param $size
+   * @param int $max_errors
+   * @param int $min_word_length
+   *
+   * @return array
+   */
+  public function buildSuggest($prefix, $keys, $size, $max_errors = 3, $min_word_length = 3) {
+    $suggests = [];
+
+    $suggest_fields = [];
+    $html_filter_fields = $this->getHtmlFilterFields();
+    if (is_array($this->query->getFulltextFields())) {
+      foreach ($this->query->getFulltextFields() as $fulltextField) {
+        // Add raw field name if field not used in HTML-filter.
+        if (!in_array($fulltextField, $html_filter_fields)) {
+          $suggest_fields[] = $fulltextField;
+          continue;
+        }
+
+        foreach ($this->getHtmlFilterTags() as $boost) {
+          $suggest_fields[] = $fulltextField . '_' . $boost;
+        }
+      }
+    }
+
+    foreach ($suggest_fields as $suggest_field) {
+      $suggest_key = $prefix . $suggest_field;
+      $suggest = [
+        'text' => $keys,
+        'phrase' => [
+          'field' => $suggest_field,
+          'size' => $size,
+          'max_errors' => $max_errors,
+          'direct_generator' => [
+            [
+              'field' => $suggest_field,
+              'min_word_length' => $min_word_length,
+              'suggest_mode' => 'always',
+            ],
+          ],
+        ],
+      ];
+      $suggests[$suggest_key] = $suggest;
+    }
+
+    return $suggests;
   }
 
   /**
@@ -95,40 +147,11 @@ class QueryConverter {
       $keys = implode(' ', $keys);
     }
 
-    $suggest_fields = [];
-    $html_filter_fields = $this->getHtmlFilterFields();
-    if (is_array($this->query->getFulltextFields())) {
-      foreach ($this->query->getFulltextFields() as $fulltextField) {
-        // Add raw field name if field not used in HTML-filter.
-        if (!in_array($fulltextField, $html_filter_fields)) {
-          $suggest_fields[] = $fulltextField;
-          continue;
-        }
-
-        foreach ($this->getHtmlFilterTags() as $boost) {
-          $suggest_fields[] = $fulltextField . '_' . $boost;
-        }
-      }
-    }
-
-    foreach ($suggest_fields as $suggest_field) {
-      $suggest_key = 'search_api_spellcheck_' . $suggest_field;
-      $suggest = [
-        'text' => $keys,
-        'phrase' => [
-          'field' => $suggest_field,
-          'size' => 1,
-          'max_errors' => isset($options['max_errors']) ? $options['max_errors'] : 3,
-          'direct_generator' => [
-            [
-              'field' => $suggest_field,
-              'min_word_length' => isset($options['min_word_length']) ? $options['min_word_length'] : 3,
-              'suggest_mode' => 'always',
-            ],
-          ],
-        ],
-      ];
-      $this->body['suggest'][$suggest_key] = $suggest;
+    $max_errors = isset($options['max_errors']) ? $options['max_errors'] : 3;
+    $min_word_length = isset($options['min_word_length']) ? $options['min_word_length'] : 3;
+    $suggest =  self::buildSuggest('search_api_spellcheck_', $keys, 1, $max_errors, $min_word_length);
+    if (!empty($suggest)) {
+      $this->body['suggest'] = $suggest;
     }
 
     return $this;
@@ -184,16 +207,15 @@ class QueryConverter {
 
     $fulltext_fields = [];
     $html_filter_fields = $this->getHtmlFilterFields();
-    if (is_array($this->query->getFulltextFields())) {
-      foreach ($this->query->getFulltextFields() as $fulltextField) {
-        $fulltext_fields[] = [
-          // Add "_" suffix if field use in html_filter.
-          'name' => in_array($fulltextField, $html_filter_fields) ? "{$fulltextField}_" : $fulltextField,
-          'boost' => $this->query->getIndex()->getField($fulltextField)->getBoost(),
-        ];
-      }
+    $query_fulltext = is_array($this->query->getFulltextFields()) ?
+      $this->query->getFulltextFields() : $this->query->getIndex()->getFulltextFields();
+    foreach ($query_fulltext as $fulltextField) {
+      $fulltext_fields[] = [
+        // Add "_" suffix if field use in html_filter.
+        'name' => in_array($fulltextField, $html_filter_fields) ? "{$fulltextField}_" : $fulltextField,
+        'boost' => $this->query->getIndex()->getField($fulltextField)->getBoost(),
+      ];
     }
-
     $query_parse_mode = $this->query->getParseMode()->getPluginId();
     $result = FullTextConverter::create()
       ->setKeys($this->query->getKeys())

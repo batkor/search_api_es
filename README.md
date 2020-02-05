@@ -10,9 +10,13 @@ Support
 
    Add **Global:Random** sort in views.
 
-2. `search_api_spellcheck`
+3. `search_api_spellcheck`
 
    Use **Did you mean**  views area plugin. Worked for `fulltext` type fields
+
+4. `search_api_autocomplete`
+
+   Install **Search API Autocomplete** module.
 
 **Processor**
 1. Highlight.

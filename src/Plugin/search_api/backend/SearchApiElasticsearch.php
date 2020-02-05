@@ -14,6 +14,10 @@ use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValueInterface;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\SearchApiException;
+use Drupal\search_api_autocomplete\AutocompleteBackendInterface;
+use Drupal\search_api_autocomplete\Plugin\search_api_autocomplete\suggester\Server;
+use Drupal\search_api_autocomplete\SearchInterface;
+use Drupal\search_api_autocomplete\Suggestion\SuggestionFactory;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Converter\ConditionConverter;
 use Drupal\search_api_es\Utility\Converter\FieldMapping;
@@ -34,7 +38,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *   description = @Translation("Index items using an Elasticsearch search server.")
  * )
  */
-class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInterface {
+class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInterface, AutocompleteBackendInterface {
 
   /**
    * @var \Drupal\search_api_es\Connector
@@ -232,7 +236,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $params['body'] = QueryConverter::create($query)->toArray();
-vd($params['body']);
+    vd($params['body'], __FUNCTION__);
     // Search in elasticsearch.
     $hits = [];
     try {
@@ -291,6 +295,73 @@ vd($params['body']);
   /**
    * @inheritDoc
    */
+  public function getAutocompleteSuggestions(QueryInterface $query, SearchInterface $search, $incomplete_key, $user_input) {
+    $min_length = $search->getOption('min_length');
+    if (strlen($user_input) <= $min_length) {
+      return [];
+    }
+
+    $params = ['index' => $query->getIndex()->id()];
+    $client = $this
+      ->connector
+      ->getClient($this->configuration['server_url']);
+
+    $server = $search->getSuggester('server');
+    if (!$server instanceof Server) {
+      return [];
+    }
+    $server_config = $server->getConfiguration();
+    if (!isset($server_config['fields']) || !empty($server_config['fields'])) {
+      $query->setFulltextFields($server_config['fields']);
+    }
+    else {
+      $query->setFulltextFields($query->getIndex()->getFulltextFields());
+    }
+
+    $size = $search->getOption('limit') ?: 10;
+    $params['body']['suggest'] = QueryConverter::create($query)
+      ->buildSuggest('search_api_autocomplete_suggest_', $user_input, $size, 3, $min_length);
+
+    try {
+      $response = $client->search($params);
+    } catch (\Exception $e) {
+      $this->messenger->addError($e->getMessage());
+
+      return [];
+    }
+
+    // Skip if "suggest" parameter not exist.
+    if (!isset($response['suggest'])) {
+      return [];
+    }
+
+    $suggest_texts = [];
+    foreach ($response['suggest'] as $suggest_key => $suggest_item) {
+      if (stripos($suggest_key, 'search_api_autocomplete_suggest') === FALSE) {
+        continue;
+      }
+
+      foreach ($suggest_item as $suggest_item_response) {
+        if (empty($suggest_item_response['options'])) {
+          continue;
+        }
+        foreach ($suggest_item_response['options'] as $option) {
+          $suggest_texts[] = $option['text'];
+        }
+      }
+    }
+    $suggestion = [];
+    $suggestion_factory = new SuggestionFactory($user_input);
+    foreach ($suggest_texts as $suggest_text) {
+      $suggestion[] = $suggestion_factory->createFromSuggestedKeys($suggest_text);
+    }
+
+    return $suggestion;
+  }
+
+  /**
+   * @inheritDoc
+   */
   public function defaultConfiguration() {
     return [
       'server_url' => '',
@@ -340,7 +411,12 @@ vd($params['body']);
   }
 
   public function getSupportedFeatures() {
-    return ['search_api_mlt', 'search_api_random_sort'];
+    return [
+      'search_api_mlt',
+      'search_api_random_sort',
+      'search_api_spellcheck',
+      'search_api_autocomplete',
+    ];
   }
 
   /**
