@@ -31,7 +31,7 @@ class ConditionConverter {
         continue;
       }
 
-      $output[$conjuction] += self::convert($condition);
+      $output[$conjuction][] = self::convert($condition);
     }
 
     return empty($output[$conjuction]) ? [] : $output;

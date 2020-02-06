@@ -13,6 +13,7 @@ use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValueInterface;
 use Drupal\search_api\Query\QueryInterface;
+use Drupal\search_api\Query\ResultSetInterface;
 use Drupal\search_api\SearchApiException;
 use Drupal\search_api_autocomplete\AutocompleteBackendInterface;
 use Drupal\search_api_autocomplete\Plugin\search_api_autocomplete\suggester\Server;
@@ -289,7 +290,27 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
       $results->addResultItem($result_item);
     }
+    $this->extractFacets($results, $query->getOption('search_api_facets'));
+  }
 
+  protected function extractFacets(ResultSetInterface $results, $facets = NULL) {
+    $response = $results->getExtraData('search_api_es_response');
+    if (!$response || !$facets) {
+      return;
+    }
+
+    $extra = [];
+    foreach ($facets as $key => $facet) {
+      $buckets = $response['aggregations'][$key]['buckets'];
+      foreach ($buckets as $bucket) {
+        $extra[$key][] = [
+          'count' => $bucket['doc_count'],
+          'filter' => $bucket['key'],
+        ];
+      }
+    }
+
+    $results->setExtraData('search_api_facets', $extra);
   }
 
   /**
@@ -416,6 +437,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       'search_api_random_sort',
       'search_api_spellcheck',
       'search_api_autocomplete',
+      'search_api_facets',
     ];
   }
 

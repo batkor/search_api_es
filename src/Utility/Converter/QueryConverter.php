@@ -71,9 +71,31 @@ class QueryConverter {
       ->setFulltext()
       ->setSpellCheck()
       ->setMLT()
+      ->setFacets()
+      ->setLanguage()
       ->setHighlight();
 
     return $this->body;
+  }
+
+  protected function setLanguage() {
+    $language_ids = $this->query->getLanguages();
+
+    if (!$language_ids) {
+      return $this;
+    }
+
+    $filters = [];
+
+    foreach ($language_ids as $id) {
+      $filters['filter'][]['bool']['filter']['term']['search_api_language'] = $id;
+    }
+
+    if (!empty($filters)) {
+      $this->addBool($filters);
+    }
+
+    return $this;
   }
 
   /**
@@ -130,6 +152,34 @@ class QueryConverter {
   }
 
   /**
+   * Add facet parameters.
+   *
+   * @return $this
+   */
+  protected function setFacets() {
+    $options = $this->query->getOption('search_api_facets');
+    // Skip if option not exist.
+    if (is_null($options)) {
+      return $this;
+    }
+    vd($options);
+    $aggs = [];
+    foreach ($options as $option) {
+      $aggs[$option['field']] = [
+        'terms' => [
+          'field' => $option['field'],
+          'size' => $option['limit'] ? : 10000,
+          'min_doc_count' => $option['min_count'],
+        ],
+      ];
+
+    }
+    $this->body['aggs'] = $aggs;
+
+    return $this;
+  }
+
+  /**
    * Add spellCheck parameters.
    *
    * @return $this
@@ -149,7 +199,7 @@ class QueryConverter {
 
     $max_errors = isset($options['max_errors']) ? $options['max_errors'] : 3;
     $min_word_length = isset($options['min_word_length']) ? $options['min_word_length'] : 3;
-    $suggest =  self::buildSuggest('search_api_spellcheck_', $keys, 1, $max_errors, $min_word_length);
+    $suggest = self::buildSuggest('search_api_spellcheck_', $keys, 1, $max_errors, $min_word_length);
     if (!empty($suggest)) {
       $this->body['suggest'] = $suggest;
     }
