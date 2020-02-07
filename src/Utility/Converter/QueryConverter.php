@@ -162,7 +162,7 @@ class QueryConverter {
     if (is_null($options)) {
       return $this;
     }
-    vd($options);
+
     $aggs = [];
     foreach ($options as $option) {
       $aggs[$option['field']] = [

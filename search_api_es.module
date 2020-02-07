@@ -11,6 +11,7 @@ use Drupal\Core\Link;
 use Drupal\Core\Url;
 use Drupal\search_api\Entity\Index;
 use Drupal\search_api\Entity\Server;
+use Drupal\search_api\IndexInterface;
 
 /**
  * Implements hook_form_FORM_ID_alter().
@@ -25,7 +26,7 @@ function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterfa
 
   $index = $form_state->getFormObject()->getEntity();
   // Skip if index entity not exist.
-  if (!$index instanceof Index) {
+  if (!$index instanceof IndexInterface) {
     return;
   }
 
@@ -83,6 +84,17 @@ function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterfa
  * Implements hook_form_FORM_ID_alter().
  */
 function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInterface $form_state, $form_id) {
+  $index = $form_state->getFormObject()->getEntity();
+  // Skip if index entity not exist.
+  if (!$index instanceof IndexInterface) {
+    return;
+  }
+
+  // Skip if current server not valid.
+  if (!in_array($index->getServerId(), _search_api_es_servers())) {
+    return;
+  }
+
   foreach ($form as &$element) {
     // Skip if element not array or not exist "#theme" key.
     if (!is_array($element) || !isset($element['#theme'])) {
@@ -92,6 +104,7 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
     if ($element['#theme'] != 'search_api_admin_fields_table') {
       continue;
     }
+    
     $element['#header'][] = t('Elastic config');
     // Skip if table empty.
     if (!isset($element['fields']) || empty($element['fields'])) {
@@ -138,16 +151,28 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
  */
 function _search_api_es_visibility() {
   $valid_option = [];
-  $servers = Server::loadMultiple();
-  foreach ($servers as $server) {
-    if ($server->getBackendId() == 'search_api_es') {
-      $valid_option[] = [
-        'value' => $server->id(),
-      ];
-    }
+  foreach (_search_api_es_servers() as $server_id) {
+    $valid_option[] = [
+      'value' => $server_id,
+    ];
   }
 
   return $valid_option;
+}
+
+/**
+ * Returns Search servers ids supported "search_api_es" backend.
+ *
+ * @return array
+ */
+function _search_api_es_servers() {
+  $server_ids = [];
+  foreach (Server::loadMultiple() as $server) {
+    if ($server->getBackendId() == 'search_api_es') {
+      $server_ids[] = $server->id();
+    }
+  }
+  return $server_ids;
 }
 
 /**

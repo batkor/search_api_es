@@ -237,7 +237,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $params['body'] = QueryConverter::create($query)->toArray();
-    vd($params['body'], __FUNCTION__);
+
     // Search in elasticsearch.
     $hits = [];
     try {
