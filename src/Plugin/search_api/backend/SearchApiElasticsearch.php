@@ -106,7 +106,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     try {
       $this
         ->connector
-        ->getClient($this->configuration['server_url'])
+        ->getClient($this->getServer())
         ->indices()
         ->create($this->connector->buildParams($index));
     } catch (ElasticsearchException $e) {
@@ -120,7 +120,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   public function updateIndex(IndexInterface $index) {
     $client = $this
       ->connector
-      ->getClient($this->configuration['server_url']);
+      ->getClient($this->getServer());
 
     // Remove old index.
     if ($client->indices()->exists(['index' => $index->id()])) {
@@ -142,7 +142,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   public function removeIndex($index) {
-    $client = $this->connector->getClient($this->configuration['server_url']);
+    $client = $this->connector->getClient($this->getServer());
     if ($client->indices()->exists(['index' => $index->id()])) {
       $client->indices()->delete(['index' => $index->id()]);
     }
@@ -156,7 +156,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       return [];
     }
 
-    $client = $this->connector->getClient($this->configuration['server_url']);
+    $client = $this->connector->getClient($this->getServer());
     foreach ($items as $id => $item) {
       $hit = [];
       $params['body'][] = [
@@ -203,7 +203,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
    * @inheritDoc
    */
   public function deleteAllIndexItems(IndexInterface $index, $datasource_id = NULL) {
-    $client = $this->connector->getClient($this->configuration['server_url']);
+    $client = $this->connector->getClient($this->getServer());
     if ($client->indices()->exists(['index' => $index->id()])) {
       $client->indices()->delete(['index' => $index->id()]);
     }
@@ -219,7 +219,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $params = ['index' => $query->getIndex()->id()];
     $client = $this
       ->connector
-      ->getClient($this->configuration['server_url']);
+      ->getClient($this->getServer());
 
     // Set only result count if exist 'server_index_status' tag.
     if ($query->hasTag('server_index_status')) {
@@ -237,7 +237,6 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $params['body'] = QueryConverter::create($query)->toArray();
-
     // Search in elasticsearch.
     $hits = [];
     try {
@@ -325,7 +324,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $params = ['index' => $query->getIndex()->id()];
     $client = $this
       ->connector
-      ->getClient($this->configuration['server_url']);
+      ->getClient($this->getServer());
 
     $server = $search->getSuggester('server');
     if (!$server instanceof Server) {
@@ -386,6 +385,9 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   public function defaultConfiguration() {
     return [
       'server_url' => '',
+      'base_auth' => FALSE,
+      'username' => '',
+      'password' => '',
     ];
   }
 
@@ -404,7 +406,35 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
         'Examples: http://localhost:9200 or https://localhost:443.'
       ),
       '#required' => TRUE,
-      '#weight' => 3,
+    ];
+
+    $form['base_auth'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('HTTP Basic Authentication'),
+      '#default_value' => $this->configuration['base_auth'],
+    ];
+
+    $form['username'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Username'),
+      '#default_value' => $this->configuration['username'],
+      '#required' => TRUE,
+      '#states' => [
+        'visible' => [
+          ':input[name="backend_config[base_auth]"]' => ['checked' => TRUE],
+        ],
+      ],
+    ];
+
+    $form['password'] = [
+      '#type' => 'password',
+      '#title' => $this->t('Password'),
+      '#description' => $this->t('If this field is left blank and the HTTP username is filled out, the current password will not be changed.'),
+      '#states' => [
+        'visible' => [
+          ':input[name="backend_config[base_auth]"]' => ['checked' => TRUE],
+        ],
+      ],
     ];
 
     return $form;
@@ -449,19 +479,36 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       'label' => $this->t('Url to Elasticsearch'),
       'info' => $this->configuration['server_url'],
     ];
-    $client = $this
-      ->connector
-      ->getClient($this->configuration['server_url']);
-    try {
-      $status = $this->t('Elasticsearch version @version', ['@version' => $client->info()['version']['number']]);
-    } catch (\Exception $e) {
-      $status = $this->t($e->getMessage());
-    }
 
-    $info[] = [
-      'label' => $this->t('Connect'),
-      'info' => $status,
-    ];
+    try {
+      $client = $this
+        ->connector
+        ->getClient($this->getServer());
+      $health = $client->cluster()->health();
+      $client_info = $client->info();
+
+      $info[] = [
+        'label' => $this->t('Elasticsearch version'),
+        'info' =>  $client_info['version']['number'],
+      ];
+
+      $info[] = [
+        'label' => $this->t('Cluster name'),
+        'info' =>  $health['cluster_name'],
+      ];
+
+      $info[] = [
+        'label' => $this->t('Health status of the cluster'),
+        'info' =>  $health['status'],
+      ];
+
+    } catch (\Exception $e) {
+      $info[] = [
+        'label' => $this->t('Error connecting server:'),
+        'info' =>  $e->getMessage(),
+      ];
+      return $info;
+    }
 
     return $info;
   }

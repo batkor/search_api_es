@@ -4,7 +4,9 @@ namespace Drupal\search_api_es;
 
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\search_api\Entity\Index;
+use Drupal\search_api\Entity\Server;
 use Drupal\search_api\IndexInterface;
+use Drupal\search_api\ServerInterface;
 use Elasticsearch\Client;
 use Elasticsearch\ClientBuilder;
 use Psr\Log\LoggerInterface;
@@ -48,18 +50,25 @@ class Connector {
   /**
    * Returns Elasticsearch client.
    *
-   * @param string $server_url
+   * @param \Drupal\search_api\ServerInterface $server
    *
    * @return \Elasticsearch\Client
    */
-  public function getClient(string $server_url): Client {
-    if (!isset($this->clients[$server_url])) {
+  public function getClient(ServerInterface $server): Client {
+
+    $config = $server->getBackendConfig();
+
+    if (!isset($this->clients[$server->id()])) {
       $client_builder = ClientBuilder::create();
-      $client_builder->setHosts([$server_url]);
-      $this->clients[$server_url] = $client_builder->build();
+      $client_builder->setHosts([$config['server_url']]);
+      if ( array_key_exists('base_auth', $config) && $config['base_auth']) {
+        $client_builder->setBasicAuthentication($config['username'], $config['password']);
+      }
+
+      $this->clients[$server->id()] = $client_builder->build();
     }
 
-    return $this->clients[$server_url];
+    return $this->clients[$server->id()];
   }
 
   /**

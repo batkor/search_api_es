@@ -64,15 +64,6 @@ class EsFieldEditForm extends FormBase {
       '#default_value' => isset($config['spellcheck']) ? $config['spellcheck'] : FALSE,
     ];
 
-    $form['copy_to'] = [
-      '#type' => 'checkbox',
-      '#title' => $this->t('Copy to'),
-      '#options' => array_keys($this->index->getFields()),
-      '#empty_option' => $this->t('- None -'),
-      '#description' => $this->link('https://www.elastic.co/guide/en/elasticsearch/reference/current/copy-to.html'),
-      '#default_value' => isset($config['copy_to']) ? $config['copy_to'] : FALSE,
-    ];
-
     $form['index_phrases'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Index phrases'),
@@ -153,7 +144,6 @@ class EsFieldEditForm extends FormBase {
 
     $config['search_api_es']['boost'] = $form_state->getValue('boost', 1);
     $config['search_api_es']['suggestion'] = $form_state->getValue('suggestion', FALSE);
-    $config['search_api_es']['copy_to'] = array_filter($form_state->getValue('copy_to', []));
     $config['search_api_es']['index_phrases'] = $form_state->getValue('index_phrases', FALSE);
     $config['search_api_es']['index_prefixes'] = $form_state->getValue('index_prefixes', [
       'min_chars' => 2,
