@@ -3,6 +3,7 @@ default_analyzer:
   description: 'This default index configuration.'
   analyzer:
     default_analyzer:
+      char_filter: ['html_strip', 'rus_en_key']
       tokenizer:  'standard'
       filter: [
         'english_possessive_stemmer',
@@ -20,13 +21,73 @@ default_analyzer:
     english_possessive_stemmer:
       type:       'stemmer'
       language:   'possessive_english'
+  char_filter:
+    rus_en_key:
+      type: 'mapping'
+      mappings: [
+        "ф => a",
+        "и => b",
+        "с => c",
+        "в => d",
+        "у => e",
+        "а => f",
+        "п => g",
+        "р => h",
+        "ш => i",
+        "о => j",
+        "л => k",
+        "д => l",
+        "ь => m",
+        "т => n",
+        "щ => o",
+        "з => p",
+        "к => r",
+        "ы => s",
+        "е => t",
+        "г => u",
+        "м => v",
+        "ц => w",
+        "ч => x",
+        "н => y",
+        "я => z",
+        "Ф => A",
+        "И => B",
+        "С => C",
+        "В => D",
+        "У => E",
+        "А => F",
+        "П => G",
+        "Р => H",
+        "Ш => I",
+        "О => J",
+        "Л => K",
+        "Д => L",
+        "Ь => M",
+        "Т => N",
+        "Щ => O",
+        "З => P",
+        "К => R",
+        "Ы => S",
+        "Е => T",
+        "Г => U",
+        "М => V",
+        "Ц => W",
+        "Ч => X",
+        "Н => Y",
+        "Я => Z",
+        "х => [",
+        "ъ => ]",
+        "ж => ;",
+        "б => <",
+        "ю => >"
+      ]
 
 russia_analyzer:
   label: 'Russian'
   description: 'Index configuration for Russian language.'
   analyzer:
     russia_analyzer:
-      char_filter: ['html_strip', 'ru']
+      char_filter: ['html_strip', 'ru', 'en_rus_key']
       tokenizer: 'standard'
       filter: ['lowercase', 'ru_stop', 'ru_stemmer', 'light_ru_stemmer']
   filter:
@@ -43,3 +104,62 @@ russia_analyzer:
     ru:
       type: 'mapping'
       mappings: ['Ё=>Е', 'ё=>е']
+    en_rus_key:
+      type: 'mapping'
+      mappings: [
+        "a => ф",
+        "b => и",
+        "c => с",
+        "d => в",
+        "e => у",
+        "f => а",
+        "g => п",
+        "h => р",
+        "i => ш",
+        "j => о",
+        "k => л",
+        "l => д",
+        "m => ь",
+        "n => т",
+        "o => щ",
+        "p => з",
+        "r => к",
+        "s => ы",
+        "t => е",
+        "u => г",
+        "v => м",
+        "w => ц",
+        "x => ч",
+        "y => н",
+        "z => я",
+        "A => Ф",
+        "B => И",
+        "C => С",
+        "D => В",
+        "E => У",
+        "F => А",
+        "G => П",
+        "H => Р",
+        "I => Ш",
+        "J => О",
+        "K => Л",
+        "L => Д",
+        "M => Ь",
+        "N => Т",
+        "O => Щ",
+        "P => З",
+        "R => К",
+        "S => Ы",
+        "T => Е",
+        "U => Г",
+        "V => М",
+        "W => Ц",
+        "X => Ч",
+        "Y => Н",
+        "Z => Я",
+        "[ => х",
+        "] => ъ",
+        "; => ж",
+        "< => б",
+        "> => ю"
+      ]
