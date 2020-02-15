@@ -16,23 +16,26 @@ interface EsAnalyzerInterface {
   public function label();
 
   /**
-   * Returns analyzer settings.
+   * Returns the plugin analyzer settings.
    *
    * @return array
+   *   The analyzer settings.
    */
   public function analyzer();
 
   /**
-   * Returns filter settings.
+   * Returns the plugin filter settings.
    *
    * @return array
+   *   The filter settings.
    */
   public function filter();
 
   /**
-   * Returns "char_filter" settings.
+   * Returns the plugin "char_filter" settings.
    *
    * @return array
+   *   The "char_filter" settings.
    */
   public function charFilter();
 

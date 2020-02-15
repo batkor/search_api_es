@@ -2,7 +2,6 @@
 
 namespace Drupal\search_api_es\Utility\Converter;
 
-use Drupal\Component\Datetime\Time;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\SearchApiException;

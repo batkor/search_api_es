@@ -2,8 +2,6 @@
 
 namespace Drupal\search_api_es\Plugin\search_api\parse_mode;
 
-use Drupal\Core\Annotation\Translation;
-use Drupal\search_api\Annotation\SearchApiParseMode;
 use Drupal\search_api\Plugin\search_api\parse_mode\Direct;
 
 /**

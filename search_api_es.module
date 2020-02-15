@@ -9,7 +9,6 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
-use Drupal\search_api\Entity\Index;
 use Drupal\search_api\Entity\Server;
 use Drupal\search_api\IndexInterface;
 
@@ -104,7 +103,7 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
     if ($element['#theme'] != 'search_api_admin_fields_table') {
       continue;
     }
-    
+
     $element['#header'][] = t('Elastic config');
     // Skip if table empty.
     if (!isset($element['fields']) || empty($element['fields'])) {
@@ -172,6 +171,7 @@ function _search_api_es_servers() {
       $server_ids[] = $server->id();
     }
   }
+
   return $server_ids;
 }
 
@@ -182,11 +182,3 @@ function search_api_es_views_plugins_argument_alter(array &$plugins) {
   $plugins['search_api_more_like_this']['provider'] = 'search_api_es';
   $plugins['search_api_more_like_this']['class'] = 'Drupal\search_api_es\Plugin\views\argument\SearchApiEsMoreLikeThis';
 }
-
-///**
-// * Implements hook_views_plugins_filter_alter().
-// */
-//function search_api_es_views_plugins_filter_alter(array &$plugins) {
-//  $plugins['search_api_fulltext']['provider'] = 'search_api_es';
-//  $plugins['search_api_fulltext']['class'] = 'Drupal\search_api_es\Plugin\views\filter\SearchApiEsFulltext';
-//}

@@ -11,13 +11,17 @@ use Drupal\Core\Plugin\Factory\ContainerFactory;
 /**
  * Defines a plugin manager to deal with search_api_es.index_configs.
  *
- * Modules can define search_api_es.index_configs in a MODULE_NAME.search_api_es.index_configs.yml file contained
- * in the module's base directory. Each search_api_es.index_config has the following structure:
+ * Modules can define elasticsearch analyzers in a MODULE_NAME.es_analyzer.yml.
+ * File contained in the module's base directory.
+ * Each elasticsearch analyzers has the following structure:
  *
  * @code
  *   MACHINE_NAME:
  *     label: STRING
  *     description: STRING
+ *     analyzer: object
+ *     filter: object
+ *     char_filter: object
  * @endcode
  *
  * @see \Drupal\search_api_es\EsAnalyzerDefault
@@ -30,12 +34,18 @@ class EsAnalyzerPluginManager extends DefaultPluginManager {
    * {@inheritdoc}
    */
   protected $defaults = [
-    // The search_api_es.index_config id. Set by the plugin system based on the top-level YAML key.
+    // The elasticsearch analyzer id.
     'id' => '',
-    // The search_api_es.index_config label.
+    // The elasticsearch analyzer label.
     'label' => '',
-    // The search_api_es.index_config description.
+    // The elasticsearch analyzer description.
     'description' => '',
+    // The custom elasticsearch analyzer.
+    'analyzer' => '',
+    // The custom elasticsearch filter use in analyzer.
+    'filter' => '',
+    // The custom elasticsearch char_filter use in analyzer.
+    'char_filter' => '',
     // Default plugin class.
     'class' => 'Drupal\search_api_es\EsAnalyzerDefault',
   ];
@@ -54,6 +64,12 @@ class EsAnalyzerPluginManager extends DefaultPluginManager {
     $this->setCacheBackend($cache_backend, 'search_api_es.analyzer');
   }
 
+  /**
+   * Returns short data all defined analyzers.
+   *
+   * @return array
+   *   The short data all defined analyzers.
+   */
   public function getAnalyzersForOptions() {
     $analyzers = [];
     foreach ($this->getDefinitions() as $plugin_id => $def) {
