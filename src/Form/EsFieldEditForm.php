@@ -11,27 +11,36 @@ use Drupal\Core\Url;
 use Drupal\search_api\Item\FieldInterface;
 use Drupal\search_api\UnsavedConfigurationInterface;
 
+/**
+ * The field config form.
+ *
+ * @package Drupal\search_api_es\Form
+ */
 class EsFieldEditForm extends FormBase {
 
   /**
-   * @var UnsavedConfigurationInterface
+   * The unsaved index configuration.
+   *
+   * @var \Drupal\search_api\UnsavedConfigurationInterface
    */
   protected $index;
 
   /**
-   * @var FieldInterface
+   * The SearchApi fields in index.
+   *
+   * @var \Drupal\search_api\Item\FieldInterface
    */
   protected $field;
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function getFormId() {
     return 'es_field_edit';
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state, UnsavedConfigurationInterface $search_api_index = NULL, $field_id = NULL) {
     $this->index = $search_api_index;
@@ -136,7 +145,7 @@ class EsFieldEditForm extends FormBase {
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $fields = $this->index->getFields();
@@ -164,6 +173,7 @@ class EsFieldEditForm extends FormBase {
    * Returns ajax response command for close dialog.
    *
    * @return \Drupal\Core\Ajax\AjaxResponse
+   *   The AjaxResponse for close dialog window.
    */
   protected function closeDialog() {
     $response = new AjaxResponse();
@@ -172,6 +182,12 @@ class EsFieldEditForm extends FormBase {
     return $response;
   }
 
+  /**
+   * Returns TRUE if field in fulltext else FALSE.
+   *
+   * @return bool
+   *   The fulltext field status.
+   */
   protected function isFulltext() {
     return in_array($this->field->getFieldIdentifier(), $this->index->getFulltextFields());
   }
@@ -179,13 +195,16 @@ class EsFieldEditForm extends FormBase {
   /**
    * Returns link.
    *
-   * @param $path
+   * @param string $path
+   *   The absolute path for link.
    * @param string $title
+   *   The link title.
    *
    * @return \Drupal\Core\Link
+   *   The link object.
    */
   protected function link($path, $title = 'More information') {
-    return Link::fromTextAndUrl($this->t($title), Url::fromUri($path, ['attributes' => ['target' => '_blank']]));
+    return Link::fromTextAndUrl($title, Url::fromUri($path, ['attributes' => ['target' => '_blank']]));
   }
 
 }

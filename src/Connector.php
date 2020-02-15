@@ -2,9 +2,6 @@
 
 namespace Drupal\search_api_es;
 
-use Drupal\Core\Logger\LoggerChannelFactoryInterface;
-use Drupal\search_api\Entity\Index;
-use Drupal\search_api\Entity\Server;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\ServerInterface;
 use Elasticsearch\Client;
@@ -17,21 +14,29 @@ use Psr\Log\LoggerInterface;
 class Connector {
 
   /**
+   * The initialized clients.
+   *
    * @var \Elasticsearch\Client[]
    */
   protected $clients;
 
   /**
+   * The initialized analyzer instance.
+   *
    * @var \Drupal\search_api_es\EsAnalyzerInterface[]
    */
   protected $analyzerInstance;
 
   /**
+   * The logger instance.
+   *
    * @var \Psr\Log\LoggerInterface
    */
   protected $logger;
 
   /**
+   * The analyzer plugin manager.
+   *
    * @var \Drupal\search_api_es\EsAnalyzerPluginManager
    */
   protected $analyzerPluginManager;
@@ -40,7 +45,9 @@ class Connector {
    * Connector constructor.
    *
    * @param \Psr\Log\LoggerInterface $logger
+   *   The logger instance.
    * @param \Drupal\search_api_es\EsAnalyzerPluginManager $analyzerPluginManager
+   *   The analyzer plugin manager.
    */
   public function __construct(LoggerInterface $logger, EsAnalyzerPluginManager $analyzerPluginManager) {
     $this->logger = $logger;
@@ -51,8 +58,10 @@ class Connector {
    * Returns Elasticsearch client.
    *
    * @param \Drupal\search_api\ServerInterface $server
+   *   The SearchApi server.
    *
    * @return \Elasticsearch\Client
+   *   The Elasticsearch client.
    */
   public function getClient(ServerInterface $server): Client {
 
@@ -61,7 +70,7 @@ class Connector {
     if (!isset($this->clients[$server->id()])) {
       $client_builder = ClientBuilder::create();
       $client_builder->setHosts([$config['server_url']]);
-      if ( array_key_exists('base_auth', $config) && $config['base_auth']) {
+      if (array_key_exists('base_auth', $config) && $config['base_auth']) {
         $client_builder->setBasicAuthentication($config['username'], $config['password']);
       }
 
@@ -75,8 +84,10 @@ class Connector {
    * Build base parameters for elsaticsearch index.
    *
    * @param \Drupal\search_api\IndexInterface $index
+   *   The SearchApi index.
    *
    * @return array
+   *   The parameters for query in elasticsearch.
    *
    * @throws \Drupal\Component\Plugin\Exception\PluginException
    *
@@ -120,8 +131,10 @@ class Connector {
    * Returns char filter from plugin.
    *
    * @param string $plugin_id
+   *   The analyzer plugin id.
    *
    * @return array
+   *   The "char_filter" settings.
    *
    * @throws \Drupal\Component\Plugin\Exception\PluginException
    */
@@ -133,8 +146,10 @@ class Connector {
    * Returns filter from plugin.
    *
    * @param string $plugin_id
+   *   The analyzer plugin id.
    *
    * @return array
+   *   The filter settings.
    *
    * @throws \Drupal\Component\Plugin\Exception\PluginException
    */
@@ -146,8 +161,11 @@ class Connector {
    * Returns analyzer from plugin.
    *
    * @param string $plugin_id
+   *   The analyzer plugin id.
    *
    * @return array
+   *   The analyzer settings.
+   *
    * @throws \Drupal\Component\Plugin\Exception\PluginException
    */
   public function getAnalyzer(string $plugin_id): array {
@@ -158,8 +176,10 @@ class Connector {
    * Returns analyzer plugin instance.
    *
    * @param string $plugin_id
+   *   The analyzer plugin id.
    *
    * @return \Drupal\search_api_es\EsAnalyzerInterface
+   *   The plugin instance.
    *
    * @throws \Drupal\Component\Plugin\Exception\PluginException
    */

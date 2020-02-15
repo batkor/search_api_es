@@ -22,6 +22,7 @@ class MltConverter {
    * MltConverter constructor.
    *
    * @param array $options
+   *   The MLT options.
    */
   public function __construct(array $options) {
     $this->options = $options;
@@ -30,20 +31,31 @@ class MltConverter {
   /**
    * Create new MLT converter.
    *
-   * @param $options
+   * @param array $options
+   *   The MLT options.
    *
    * @return static
+   *   The instance MltConverter object.
    */
   public static function create(array $options) {
     return new static($options);
   }
 
+  /**
+   * Returns convert result.
+   *
+   * @return array
+   *   The convert result.
+   */
   public function get(): array {
     return $this->convert();
   }
 
   /**
    * Converting raw options.
+   *
+   * @return array
+   *   The options.
    */
   protected function convert() {
     $this->options['like'] = $this->options['id'];

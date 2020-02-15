@@ -2,11 +2,13 @@
 
 namespace Drupal\search_api_es\Utility\Converter;
 
-use Drupal\Component\Datetime\Time;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\SearchApiException;
 
+/**
+ * Defines object for convert SearchApi query to elasticseach DSL query.
+ */
 class QueryConverter {
 
   /**
@@ -28,26 +30,31 @@ class QueryConverter {
    *
    * @var array
    */
-  protected $html_filter_config = [];
+  protected $htmlFilterConfig = [];
 
   /**
    * QueryConverter constructor.
    *
    * @param \Drupal\search_api\Query\QueryInterface $query
+   *   The SearchApi query.
    */
   public function __construct(QueryInterface $query) {
     $this->query = $query;
 
     try {
       $this->html_filter_config = $query->getIndex()->getProcessor('html_filter')->getConfiguration();
-    } catch (SearchApiException $e) {
+    }
+    catch (SearchApiException $e) {
       // Skip if "html_filter" processor disabled.
     }
 
   }
 
   /**
+   * Returns new instance QueryConverter object.
+   *
    * @param \Drupal\search_api\Query\QueryInterface $query
+   *   The SearchApi query.
    *
    * @return static
    */
@@ -59,6 +66,7 @@ class QueryConverter {
    * Returns convert data.
    *
    * @return array
+   *   The convert query body.
    *
    * @throws \Drupal\search_api\SearchApiException
    */
@@ -70,7 +78,7 @@ class QueryConverter {
       ->setCondition()
       ->setFulltext()
       ->setSpellCheck()
-      ->setMLT()
+      ->setMlt()
       ->setFacets()
       ->setLanguage()
       ->setHighlight();
@@ -78,6 +86,11 @@ class QueryConverter {
     return $this->body;
   }
 
+  /**
+   * Set language filter.
+   *
+   * @return $this
+   */
   protected function setLanguage() {
     $language_ids = $this->query->getLanguages();
 
@@ -101,13 +114,23 @@ class QueryConverter {
   /**
    * Returns suggest parameters.
    *
-   * @param $prefix
-   * @param $keys
-   * @param $size
+   * @param string $prefix
+   *   The suggest key prefix.
+   * @param string $keys
+   *   The keys for suggest query.
+   * @param int $size
+   *   The number of candidates.
+   *   That are generated for each individual query term.
    * @param int $max_errors
+   *   The maximum percentage of the terms
+   *   considered to be misspellings in order to form a correction.
    * @param int $min_word_length
+   *   The minimum length a suggest text term must have in order to be included.
    *
    * @return array
+   *   The suggest property.
+   *
+   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/search-suggesters.html#phrase-suggester
    */
   public function buildSuggest($prefix, $keys, $size, $max_errors = 3, $min_word_length = 3) {
     $suggests = [];
@@ -168,7 +191,7 @@ class QueryConverter {
       $aggs[$option['field']] = [
         'terms' => [
           'field' => $option['field'],
-          'size' => $option['limit'] ? : 10000,
+          'size' => $option['limit'] ?: 10000,
           'min_doc_count' => $option['min_count'],
         ],
       ];
@@ -225,7 +248,8 @@ class QueryConverter {
           ];
         }
       }
-    } catch (SearchApiException $e) {
+    }
+    catch (SearchApiException $e) {
       // Skip configuration if "highlight" processor disable.
     }
 
@@ -237,7 +261,7 @@ class QueryConverter {
    *
    * @return $this
    */
-  protected function setMLT() {
+  protected function setMlt() {
     if ($mlt_options = $this->query->getOption('search_api_mlt')) {
       $this->body['query']['bool']['must'][] = [
         'more_like_this' => MltConverter::create($mlt_options)->get(),
@@ -251,6 +275,7 @@ class QueryConverter {
    * Add fulltext query parameters.
    *
    * @return $this
+   *
    * @throws \Drupal\search_api\SearchApiException
    */
   protected function setFulltext() {
@@ -281,6 +306,7 @@ class QueryConverter {
    * Returns fields form "html_filter" preprocessor.
    *
    * @return array
+   *   The html_filter fields.
    */
   protected function getHtmlFilterFields() {
     return isset($this->html_filter_config['fields']) ? $this->html_filter_config['fields'] : [];
@@ -290,6 +316,7 @@ class QueryConverter {
    * Returns tags form "html_filter" preprocessor.
    *
    * @return array
+   *   The html_filter tags.
    */
   protected function getHtmlFilterTags() {
     return isset($this->html_filter_config['tags']) ? $this->html_filter_config['tags'] : [];
@@ -361,6 +388,7 @@ class QueryConverter {
    * Add conditions in "bool" parameter.
    *
    * @param array $conditions
+   *   New condition for add in query filter.
    */
   protected function addBool(array $conditions) {
     // Merge if parameter array.

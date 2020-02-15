@@ -6,8 +6,6 @@ use Drupal\Component\Utility\Xss;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Routing\CurrentRouteMatch;
-use Drupal\Core\Routing\RouteMatch;
-use Drupal\Core\Url;
 use Drupal\search_api\Plugin\views\filter\SearchApiFulltext;
 use Drupal\search_api\Plugin\views\query\SearchApiQuery;
 use Drupal\search_api\Query\QueryInterface;
@@ -24,17 +22,14 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 class Spellcheck extends AreaPluginBase {
 
   /**
+   * The current route match.
+   *
    * @var \Drupal\Core\Routing\RouteMatch
    */
   protected $routeMatch;
 
   /**
-   * Spellcheck constructor.
-   *
-   * @param array $configuration
-   * @param $plugin_id
-   * @param $plugin_definition
-   * @param \Drupal\Core\Routing\CurrentRouteMatch $currentRouteMatch
+   * {@inheritdoc}
    */
   public function __construct(array $configuration, $plugin_id, $plugin_definition, CurrentRouteMatch $currentRouteMatch) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
@@ -43,12 +38,7 @@ class Spellcheck extends AreaPluginBase {
   }
 
   /**
-   * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
-   * @param array $configuration
-   * @param string $plugin_id
-   * @param mixed $plugin_definition
-   *
-   * @return \Drupal\Core\Plugin\ContainerFactoryPluginInterface|\Drupal\views\Plugin\views\area\AreaPluginBase
+   * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
     return new static(
@@ -74,6 +64,9 @@ class Spellcheck extends AreaPluginBase {
     return $options;
   }
 
+  /**
+   * {@inheritdoc}
+   */
   public function buildOptionsForm(&$form, FormStateInterface $form_state) {
     parent::buildOptionsForm($form, $form_state);
 
@@ -82,7 +75,9 @@ class Spellcheck extends AreaPluginBase {
       '#type' => 'textarea',
       '#rows' => 3,
       '#default_value' => $this->options['content'],
-      '#description' => $this->t('You may use HTML code in this field. Token:') . ' <code>@corrected_text</code>',
+      '#description' => $this->t('You may use HTML code in this field. Token: @tokens', [
+        '@tokens' => '<code>@corrected_text</code>',
+      ]),
     ];
     $form['max_errors'] = [
       '#title' => $this->t('Max errors in word'),
@@ -110,7 +105,7 @@ class Spellcheck extends AreaPluginBase {
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function render($empty = FALSE) {
 
@@ -166,6 +161,7 @@ class Spellcheck extends AreaPluginBase {
    * Returns fulltext filter identifier or null if filter not found.
    *
    * @return string|null
+   *   The fulltext keys.
    */
   protected function getFilterIdentifier() {
     foreach ($this->view->filter as $filter) {

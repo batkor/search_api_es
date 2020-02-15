@@ -3,28 +3,21 @@
 namespace Drupal\search_api_es\Plugin\search_api\backend;
 
 use Drupal\Component\Utility\UrlHelper;
-use Drupal\Core\Annotation\Translation;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\Messenger;
 use Drupal\Core\Plugin\PluginFormInterface;
-use Drupal\search_api\Annotation\SearchApiBackend;
 use Drupal\search_api\Backend\BackendPluginBase;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValueInterface;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\Query\ResultSetInterface;
-use Drupal\search_api\SearchApiException;
 use Drupal\search_api_autocomplete\AutocompleteBackendInterface;
 use Drupal\search_api_autocomplete\Plugin\search_api_autocomplete\suggester\Server;
 use Drupal\search_api_autocomplete\SearchInterface;
 use Drupal\search_api_autocomplete\Suggestion\SuggestionFactory;
 use Drupal\search_api_es\Connector;
-use Drupal\search_api_es\Utility\Converter\ConditionConverter;
 use Drupal\search_api_es\Utility\Converter\FieldMapping;
-use Drupal\search_api_es\Utility\Converter\FieldTypeConverter;
-use Drupal\search_api_es\Utility\Converter\FullTextConverter;
-use Drupal\search_api_es\Utility\Converter\MltConverter;
 use Drupal\search_api_es\Utility\Converter\QueryConverter;
 use Elasticsearch\Common\Exceptions\ElasticsearchException;
 use Psr\Log\LoggerInterface;
@@ -42,29 +35,28 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInterface, AutocompleteBackendInterface {
 
   /**
+   * The Elasticsearch connector service.
+   *
    * @var \Drupal\search_api_es\Connector
    */
   protected $connector;
 
   /**
+   * The logger instance.
+   *
    * @var \Psr\Log\LoggerInterface
    */
   protected $logger;
 
   /**
+   * The messenger service.
+   *
    * @var \Drupal\Core\Messenger\Messenger
    */
   protected $messenger;
 
   /**
-   * SearchApiElasticsearch constructor.
-   *
-   * @param array $configuration
-   * @param $plugin_id
-   * @param array $plugin_definition
-   * @param \Drupal\search_api_es\Connector $connector
-   * @param \Psr\Log\LoggerInterface $logger
-   * @param \Drupal\Core\Messenger\Messenger $messenger
+   * {@inheritdoc}
    */
   public function __construct(
     array $configuration,
@@ -81,12 +73,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
-   * @param array $configuration
-   * @param string $plugin_id
-   * @param mixed $plugin_definition
-   *
-   * @return \Drupal\Core\Plugin\ContainerFactoryPluginInterface|\Drupal\search_api\Backend\BackendInterface|\Drupal\search_api\Backend\BackendPluginBase|\Drupal\search_api\Plugin\ConfigurablePluginBase|\Drupal\search_api\Plugin\ConfigurablePluginInterface|static
+   * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
     return new static(
@@ -100,7 +87,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function addIndex(IndexInterface $index) {
     try {
@@ -117,6 +104,9 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
   }
 
+  /**
+   * {@inheritdoc}
+   */
   public function updateIndex(IndexInterface $index) {
     $client = $this
       ->connector
@@ -134,13 +124,17 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
     try {
       $client->indices()->create($params);
-    } catch (ElasticsearchException $e) {
+    }
+    catch (ElasticsearchException $e) {
       $this->messenger->addError($e->getMessage());
       $this->logger->error($e);
     }
     $index->reindex();
   }
 
+  /**
+   * {@inheritdoc}
+   */
   public function removeIndex($index) {
     $client = $this->connector->getClient($this->getServer());
     if ($client->indices()->exists(['index' => $index->id()])) {
@@ -149,7 +143,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function indexItems(IndexInterface $index, array $items) {
     if (empty($items)) {
@@ -184,7 +178,8 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
     try {
       $client->bulk($params);
-    } catch (ElasticsearchException $e) {
+    }
+    catch (ElasticsearchException $e) {
       $this->messenger->addError($e->getMessage());
       $this->logger->error($e);
     }
@@ -193,14 +188,14 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function deleteItems(IndexInterface $index, array $item_ids) {
     vd($item_ids, __FUNCTION__);
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function deleteAllIndexItems(IndexInterface $index, $datasource_id = NULL) {
     $client = $this->connector->getClient($this->getServer());
@@ -211,7 +206,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function search(QueryInterface $query) {
     $results = $query->getResults();
@@ -227,7 +222,8 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       try {
         $response = $client->search($params);
         $results->setResultCount($response['hits']['total']['value']);
-      } catch (ElasticsearchException $e) {
+      }
+      catch (ElasticsearchException $e) {
         $results->setResultCount(0);
         $this->messenger->addError($e->getMessage());
         $this->logger->error($e);
@@ -244,7 +240,8 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $results->setExtraData('search_api_es_response', $response);
       $results->setResultCount($response['hits']['total']['value']);
       $hits = $response['hits']['hits'];
-    } catch (\Exception $e) {
+    }
+    catch (\Exception $e) {
       $results->setResultCount(0);
       $response['hits']['hits'] = [];
       $this->messenger->addError($e->getMessage());
@@ -292,7 +289,15 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $this->extractFacets($results, $query->getOption('search_api_facets'));
   }
 
-  protected function extractFacets(ResultSetInterface $results, $facets = NULL) {
+  /**
+   * Add facets search result to extra data in query result.
+   *
+   * @param \Drupal\search_api\Query\ResultSetInterface $results
+   *   The query result.
+   * @param array $facets
+   *   The facets properties.
+   */
+  protected function extractFacets(ResultSetInterface $results, array $facets = NULL) {
     $response = $results->getExtraData('search_api_es_response');
     if (!$response || !$facets) {
       return;
@@ -313,7 +318,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function getAutocompleteSuggestions(QueryInterface $query, SearchInterface $search, $incomplete_key, $user_input) {
     $min_length = $search->getOption('min_length');
@@ -344,7 +349,8 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
     try {
       $response = $client->search($params);
-    } catch (\Exception $e) {
+    }
+    catch (\Exception $e) {
       $this->messenger->addError($e->getMessage());
 
       return [];
@@ -380,7 +386,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function defaultConfiguration() {
     return [
@@ -392,19 +398,14 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function buildConfigurationForm(array $form, FormStateInterface $form_state) {
     $form['server_url'] = [
       '#type' => 'textfield',
       '#title' => t('Server URL'),
       '#default_value' => $this->configuration['server_url'],
-      '#description' => t(
-        'URL and port of a server (node) in the cluster. ' .
-        'Please, always enter the port even if it is default one. ' .
-        'Nodes will be automatically discovered. ' .
-        'Examples: http://localhost:9200 or https://localhost:443.'
-      ),
+      '#description' => t('URL and port of a server (node) in the cluster. Please, always enter the port even if it is default one.  Nodes will be automatically discovered. Examples: http://localhost:9200 or https://localhost:443.'),
       '#required' => TRUE,
     ];
 
@@ -441,7 +442,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function validateConfigurationForm(array &$form, FormStateInterface $form_state) {
     $server_url = $form_state->getValue('server_url');
@@ -455,12 +456,15 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function submitConfigurationForm(array &$form, FormStateInterface $form_state) {
     // TODO: Implement submitConfigurationForm() method.
   }
 
+  /**
+   * {@inheritdoc}
+   */
   public function getSupportedFeatures() {
     return [
       'search_api_mlt',
@@ -472,7 +476,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function viewSettings() {
     $info[] = [
@@ -489,23 +493,24 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
       $info[] = [
         'label' => $this->t('Elasticsearch version'),
-        'info' =>  $client_info['version']['number'],
+        'info' => $client_info['version']['number'],
       ];
 
       $info[] = [
         'label' => $this->t('Cluster name'),
-        'info' =>  $health['cluster_name'],
+        'info' => $health['cluster_name'],
       ];
 
       $info[] = [
         'label' => $this->t('Health status of the cluster'),
-        'info' =>  $health['status'],
+        'info' => $health['status'],
       ];
 
-    } catch (\Exception $e) {
+    }
+    catch (\Exception $e) {
       $info[] = [
         'label' => $this->t('Error connecting server:'),
-        'info' =>  $e->getMessage(),
+        'info' => $e->getMessage(),
       ];
       return $info;
     }

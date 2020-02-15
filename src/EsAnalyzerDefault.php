@@ -24,14 +24,14 @@ class EsAnalyzerDefault extends PluginBase implements EsAnalyzerInterface {
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function filter() {
     return isset($this->pluginDefinition['filter']) ? $this->pluginDefinition['filter'] : [];
   }
 
   /**
-   * @inheritDoc
+   * {@inheritdoc}
    */
   public function charFilter() {
     return isset($this->pluginDefinition['char_filter']) ? $this->pluginDefinition['char_filter'] : [];

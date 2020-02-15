@@ -4,6 +4,9 @@ namespace Drupal\search_api_es\Utility\Converter;
 
 use Drupal\search_api\SearchApiException;
 
+/**
+ * Defines object for convert fulltext keys.
+ */
 class FullTextConverter {
 
   /**
@@ -25,7 +28,7 @@ class FullTextConverter {
    *
    * @var string
    */
-  protected $parse_mode_id = 'direct';
+  protected $parseModeId = 'direct';
 
   /**
    * This conjunction.
@@ -41,6 +44,12 @@ class FullTextConverter {
    */
   protected $negation = FALSE;
 
+  /**
+   * Returns instance FullTextConverter object.
+   *
+   * @return static
+   *   The FullTextConverter object.
+   */
   public static function create() {
     return new static();
   }
@@ -48,7 +57,8 @@ class FullTextConverter {
   /**
    * Set search keys, conjunction and negation values.
    *
-   * @param $keys
+   * @param array $keys
+   *   The fulltext keys.
    *
    * @return $this
    */
@@ -72,8 +82,9 @@ class FullTextConverter {
    * Set search field after convert.
    *
    * @param array $fields
+   *   The fulltext fields.
    *
-   * @return \Drupal\search_api_es\Utility\Converter\FullTextConverter
+   * @return $this
    *
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-boost
    */
@@ -93,12 +104,13 @@ class FullTextConverter {
   /**
    * Set search parse mode.
    *
-   * @param $parse_mode_id
+   * @param string $parse_mode_id
+   *   The new parse mode.
    *
    * @return $this
    */
   public function setParseMode($parse_mode_id) {
-    $this->parse_mode_id = $parse_mode_id;
+    $this->parseModeId = $parse_mode_id;
 
     return $this;
   }
@@ -107,6 +119,8 @@ class FullTextConverter {
    * Returns convert FullTextQuery to DSL query.
    *
    * @return array
+   *   The elasticsearch fulltext query.
+   *
    * @throws \Drupal\search_api\SearchApiException
    */
   public function get() {
@@ -114,14 +128,17 @@ class FullTextConverter {
       return [];
     }
 
-    switch ($this->parse_mode_id) {
+    switch ($this->parseModeId) {
       case 'direct':
       case 'terms':
         return $this->multiMatch(FALSE, TRUE);
+
       case 'phrase':
         return $this->multiMatch(TRUE);
+
       case 'simple_query_string':
         return $this->simpleQueryString();
+
       default:
         throw new SearchApiException(sprintf('Parse mode %s requires fields.', $this->parse_mode_id));
     }
@@ -131,13 +148,15 @@ class FullTextConverter {
   /**
    * Returns DSL array for "multi_match" query.
    *
-   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-multi-match-query.html
-   *
    * @param bool $phrase
-   *
+   *   The phrase status.
    * @param bool $fuzziness
+   *   The fuzziness status.
    *
    * @return array
+   *   The DSL array.
+   *
+   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-multi-match-query.html
    */
   protected function multiMatch($phrase = FALSE, $fuzziness = FALSE) {
     $output = [
@@ -171,6 +190,7 @@ class FullTextConverter {
    * Returns DSL array for "simple_query_string" query.
    *
    * @return array
+   *   The DSL array.
    */
   protected function simpleQueryString() {
     return [
@@ -187,30 +207,10 @@ class FullTextConverter {
   }
 
   /**
-   * Add every keys query prefix.
-   *
-   * @return array|string
-   *
-   * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-simple-query-string-query.html#simple-query-string-syntax
-   *
-   * @todo Remove this method?
-   */
-  protected function addQueryPrefix() {
-    $new_keys = [];
-    if (is_array($this->keys)) {
-      foreach ($this->keys as $key) {
-        $new_keys[] = "$key*";
-      }
-    }
-    else {
-      $new_keys = "$this->keys*";
-    }
-
-    return $new_keys;
-  }
-
-  /**
    * Set find type "must" or "must_not".
+   *
+   * @return string
+   *   The search type.
    *
    * @see https://www.elastic.co/guide/en/elasticsearch/reference/current/query-dsl-bool-query.html
    */

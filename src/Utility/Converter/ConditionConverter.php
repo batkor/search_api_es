@@ -9,12 +9,19 @@ use Drupal\search_api_es\Utility\Converter\Condition\Operator\RangeOperator;
 use Drupal\search_api_es\Utility\Converter\Condition\Operator\TermOperator;
 use Drupal\search_api_es\Utility\Converter\Condition\Operator\TermsOperator;
 
+/**
+ * Provides methods for converte query condition to elasticsearch filter.
+ */
 class ConditionConverter {
 
   /**
+   * Converte query condition group to elasticsearch filter.
+   *
    * @param \Drupal\search_api\Query\ConditionGroupInterface $conditionGroup
+   *   The query condition group.
    *
    * @return array
+   *   The elasticsearch filter.
    */
   public static function convertGroup(ConditionGroupInterface $conditionGroup): array {
     $conjuction = $conditionGroup->getConjunction() == 'OR' ? 'should' : 'filter';
@@ -38,9 +45,13 @@ class ConditionConverter {
   }
 
   /**
+   * Converte query condition to elasticsearch filter.
+   *
    * @param \Drupal\search_api\Query\ConditionInterface $condition
+   *   The query condition.
    *
    * @return array
+   *   The elasticsearch filter.
    */
   public static function convert(ConditionInterface $condition): array {
     $output = [];
