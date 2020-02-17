@@ -19,6 +19,8 @@ Support
    Install **Search API Autocomplete** module.
 
 5. `search_api_facet`
+   
+   Use as usual.
 
 **Processor**
 1. Highlight.
