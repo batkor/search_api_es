@@ -4,8 +4,8 @@ namespace Drupal\search_api_es;
 
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\ServerInterface;
-use Elasticsearch\Client;
-use Elasticsearch\ClientBuilder;
+use Elastic\Elasticsearch\Client;
+use Elastic\Elasticsearch\ClientBuilder;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -96,7 +96,7 @@ class Connector {
   public function buildParams(IndexInterface $index): array {
     $settings = $index->getThirdPartySettings('search_api_es');
 
-    $enable_analyzers = isset($settings['es_analyzer']) ? $settings['es_analyzer'] : [];
+    $enable_analyzers = $settings['es_analyzer'] ?? [];
     $enable_analyzers = array_filter($enable_analyzers);
     $analyzers = [];
     $filters = [];

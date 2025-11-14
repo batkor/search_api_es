@@ -17,8 +17,7 @@ use Drupal\search_api\IndexInterface;
  *
  * Analyzer form elements for search_api_index entity.
  */
-function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterface $form_state, $form_id) {
-
+function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterface $form_state, $form_id): void {
   if (!in_array($form_id, ['search_api_index_form', 'search_api_index_edit_form'])) {
     return;
   }
@@ -32,7 +31,7 @@ function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterfa
   // Get default value from entity third party settings.
   $settings = $index->getThirdPartySettings('search_api_es');
 
-  $es_analyzer = isset($settings['es_analyzer']) ? $settings['es_analyzer'] : [];
+  $es_analyzer = $settings['es_analyzer'] ?? [];
 
   $form['third_party_settings']['search_api_es'] = [
     '#type' => 'details',
@@ -82,7 +81,7 @@ function search_api_es_form_search_api_index_form_alter(&$form, FormStateInterfa
 /**
  * Implements hook_form_FORM_ID_alter().
  */
-function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInterface $form_state, $form_id) {
+function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInterface $form_state, $form_id): void {
   $index = $form_state->getFormObject()->getEntity();
   // Skip if index entity not exist.
   if (!$index instanceof IndexInterface) {
@@ -148,7 +147,7 @@ function search_api_es_form_search_api_index_fields_alter(&$form, FormStateInter
  *
  * @return array
  */
-function _search_api_es_visibility() {
+function _search_api_es_visibility(): array {
   $valid_option = [];
   foreach (_search_api_es_servers() as $server_id) {
     $valid_option[] = [
@@ -164,7 +163,7 @@ function _search_api_es_visibility() {
  *
  * @return array
  */
-function _search_api_es_servers() {
+function _search_api_es_servers(): array {
   $server_ids = [];
   foreach (Server::loadMultiple() as $server) {
     if ($server->getBackendId() == 'search_api_es') {
@@ -178,7 +177,7 @@ function _search_api_es_servers() {
 /**
  * Implements hook_views_plugins_argument_alter().
  */
-function search_api_es_views_plugins_argument_alter(array &$plugins) {
+function search_api_es_views_plugins_argument_alter(array &$plugins): void {
   $plugins['search_api_more_like_this']['provider'] = 'search_api_es';
   $plugins['search_api_more_like_this']['class'] = 'Drupal\search_api_es\Plugin\views\argument\SearchApiEsMoreLikeThis';
 }

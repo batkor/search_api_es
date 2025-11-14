@@ -12,14 +12,14 @@ use Drupal\search_api\Plugin\search_api\data_type\value\TextValue;
 use Drupal\search_api\Plugin\search_api\data_type\value\TextValueInterface;
 use Drupal\search_api\Query\QueryInterface;
 use Drupal\search_api\Query\ResultSetInterface;
-use Drupal\search_api_autocomplete\AutocompleteBackendInterface;
+use Drupal\search_api\Contrib\AutocompleteBackendInterface;
 use Drupal\search_api_autocomplete\Plugin\search_api_autocomplete\suggester\Server;
 use Drupal\search_api_autocomplete\SearchInterface;
 use Drupal\search_api_autocomplete\Suggestion\SuggestionFactory;
 use Drupal\search_api_es\Connector;
 use Drupal\search_api_es\Utility\Converter\FieldMapping;
 use Drupal\search_api_es\Utility\Converter\QueryConverter;
-use Elasticsearch\Common\Exceptions\ElasticsearchException;
+use Elastic\Elasticsearch\Exception\ElasticsearchException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -34,26 +34,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInterface, AutocompleteBackendInterface {
 
-  /**
-   * The Elasticsearch connector service.
-   *
-   * @var \Drupal\search_api_es\Connector
-   */
-  protected $connector;
-
-  /**
-   * The logger instance.
-   *
-   * @var \Psr\Log\LoggerInterface
-   */
-  protected $logger;
-
-  /**
-   * The messenger service.
-   *
-   * @var \Drupal\Core\Messenger\Messenger
-   */
-  protected $messenger;
+  protected Connector $connector;
 
   /**
    * {@inheritdoc}
@@ -62,9 +43,9 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     array $configuration,
     $plugin_id,
     array $plugin_definition,
-    Connector $connector,
-    LoggerInterface $logger,
-    Messenger $messenger
+    ?Connector $connector,
+    ?LoggerInterface $logger,
+    ?Messenger $messenger
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->connector = $connector;
@@ -89,7 +70,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function addIndex(IndexInterface $index) {
+  public function addIndex(IndexInterface $index): void {
     try {
       $this
         ->connector
@@ -101,28 +82,27 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       $this->logger->error($e);
       $this->messenger->addWarning($this->t('Not create elasticsearch index.'));
     }
-
   }
 
   /**
    * {@inheritdoc}
    */
-  public function updateIndex(IndexInterface $index) {
+  public function updateIndex(IndexInterface $index): void {
     $client = $this
       ->connector
       ->getClient($this->getServer());
 
-    // Remove old index.
-    if ($client->indices()->exists(['index' => $index->id()])) {
-      $client->indices()->delete(['index' => $index->id()]);
-    }
-
-    // Create new index. Add field mappings and settings.
-    $params = $this->connector->buildParams($index);
-    // Add base mapping settings.
-    $params['body']['mappings'] = FieldMapping::create($index)->get();
-
     try {
+      // Remove old index.
+      if ($client->indices()->exists(['index' => $index->id()])) {
+        $client->indices()->delete(['index' => $index->id()]);
+      }
+
+      // Create new index. Add field mappings and settings.
+      $params = $this->connector->buildParams($index);
+      // Add base mapping settings.
+      $params['body']['mappings'] = FieldMapping::create($index)->get();
+
       $client->indices()->create($params);
     }
     catch (ElasticsearchException $e) {
@@ -135,17 +115,24 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function removeIndex($index) {
+  public function removeIndex($index): void {
     $client = $this->connector->getClient($this->getServer());
-    if ($client->indices()->exists(['index' => $index->id()])) {
-      $client->indices()->delete(['index' => $index->id()]);
+
+    try {
+      if ($client->indices()->exists(['index' => $index->id()])) {
+        $client->indices()->delete(['index' => $index->id()]);
+      }
+    }
+    catch (ElasticsearchException $e) {
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
     }
   }
 
   /**
    * {@inheritdoc}
    */
-  public function indexItems(IndexInterface $index, array $items) {
+  public function indexItems(IndexInterface $index, array $items): array {
     if (empty($items)) {
       return [];
     }
@@ -197,18 +184,31 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function deleteAllIndexItems(IndexInterface $index, $datasource_id = NULL) {
+  public function deleteAllIndexItems(IndexInterface $index, $datasource_id = NULL): void {
     $client = $this->connector->getClient($this->getServer());
-    if ($client->indices()->exists(['index' => $index->id()])) {
-      $client->indices()->delete(['index' => $index->id()]);
+
+    try {
+      if ($client->indices()->exists(['index' => $index->id()])) {
+        $client->indices()->delete(['index' => $index->id()]);
+      }
+
+      // Create new index. Add field mappings and settings.
+      $params = $this->connector->buildParams($index);
+      // Add base mapping settings.
+      $params['body']['mappings'] = FieldMapping::create($index)->get();
+
+      $client->indices()->create($params);
     }
-    $client->indices()->create(['index' => $index->id()]);
+    catch (ElasticsearchException $e) {
+      $this->messenger->addError($e->getMessage());
+      $this->logger->error($e);
+    }
   }
 
   /**
    * {@inheritdoc}
    */
-  public function search(QueryInterface $query) {
+  public function search(QueryInterface $query): void {
     $results = $query->getResults();
 
     $params = ['index' => $query->getIndex()->id()];
@@ -235,6 +235,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     $params['body'] = QueryConverter::create($query)->toArray();
     // Search in elasticsearch.
     $hits = [];
+
     try {
       $response = $client->search($params);
       $results->setExtraData('search_api_es_response', $response);
@@ -286,6 +287,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
 
       $results->addResultItem($result_item);
     }
+
     $this->extractFacets($results, $query->getOption('search_api_facets'));
   }
 
@@ -294,18 +296,21 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
    *
    * @param \Drupal\search_api\Query\ResultSetInterface $results
    *   The query result.
-   * @param array $facets
+   * @param null|array $facets
    *   The facets properties.
    */
-  protected function extractFacets(ResultSetInterface $results, array $facets = NULL) {
+  protected function extractFacets(ResultSetInterface $results, array $facets = NULL): void {
     $response = $results->getExtraData('search_api_es_response');
+
     if (!$response || !$facets) {
       return;
     }
 
     $extra = [];
+
     foreach ($facets as $key => $facet) {
       $buckets = $response['aggregations'][$key]['buckets'];
+
       foreach ($buckets as $bucket) {
         $extra[$key][] = [
           'count' => $bucket['doc_count'],
@@ -320,8 +325,9 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function getAutocompleteSuggestions(QueryInterface $query, SearchInterface $search, $incomplete_key, $user_input) {
+  public function getAutocompleteSuggestions(QueryInterface $query, SearchInterface $search, string $incomplete_key, string $user_input): array {
     $min_length = $search->getOption('min_length');
+
     if (strlen($user_input) <= $min_length) {
       return [];
     }
@@ -332,10 +338,13 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       ->getClient($this->getServer());
 
     $server = $search->getSuggester('server');
+
     if (!$server instanceof Server) {
       return [];
     }
+
     $server_config = $server->getConfiguration();
+
     if (!isset($server_config['fields']) || !empty($server_config['fields'])) {
       $query->setFulltextFields($server_config['fields']);
     }
@@ -362,6 +371,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
 
     $suggest_texts = [];
+
     foreach ($response['suggest'] as $suggest_key => $suggest_item) {
       if (stripos($suggest_key, 'search_api_autocomplete_suggest') === FALSE) {
         continue;
@@ -378,6 +388,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
     }
     $suggestion = [];
     $suggestion_factory = new SuggestionFactory($user_input);
+
     foreach ($suggest_texts as $suggest_text) {
       $suggestion[] = $suggestion_factory->createFromSuggestedKeys($suggest_text);
     }
@@ -388,7 +399,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function defaultConfiguration() {
+  public function defaultConfiguration(): array {
     return [
       'server_url' => '',
       'base_auth' => FALSE,
@@ -400,7 +411,7 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function buildConfigurationForm(array $form, FormStateInterface $form_state) {
+  public function buildConfigurationForm(array $form, FormStateInterface $form_state): array {
     $form['server_url'] = [
       '#type' => 'textfield',
       '#title' => t('Server URL'),
@@ -419,9 +430,11 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
       '#type' => 'textfield',
       '#title' => $this->t('Username'),
       '#default_value' => $this->configuration['username'],
-      '#required' => TRUE,
       '#states' => [
         'visible' => [
+          ':input[name="backend_config[base_auth]"]' => ['checked' => TRUE],
+        ],
+        'required' => [
           ':input[name="backend_config[base_auth]"]' => ['checked' => TRUE],
         ],
       ],
@@ -444,13 +457,13 @@ class SearchApiElasticsearch extends BackendPluginBase implements PluginFormInte
   /**
    * {@inheritdoc}
    */
-  public function validateConfigurationForm(array &$form, FormStateInterface $form_state) {
+  public function validateConfigurationForm(array &$form, FormStateInterface $form_state): void {
     $server_url = $form_state->getValue('server_url');
     if (!UrlHelper::isValid($server_url)) {
       $form_state->setErrorByName('server_url', $this->t('Is not valid server url'));
     }
     if (!UrlHelper::isExternal($server_url)) {
-      $form_state->setErrorByName('server_url', $this->t('Please add protocol. Example http://'));
+      $form_state->setErrorByName('server_url', $this->t('Please add protocol. Example https://'));
     }
 
   }
